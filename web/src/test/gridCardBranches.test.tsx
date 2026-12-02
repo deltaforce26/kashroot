@@ -10,13 +10,13 @@
  * tests pin the street (or city) onto it so the two tiles stay distinguishable.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import type { PlacesView, ResultView } from "../api/viewmodel";
+import type { PlacesHoursView, PlacesView, ResultView } from "../api/viewmodel";
 import { RestaurantGridCard } from "../components/RestaurantCard";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { STRINGS } from "../i18n/strings";
@@ -115,7 +115,8 @@ describe("RestaurantGridCard branches", () => {
 
 /**
  * An IntersectionObserver that reports every observed tile as on screen at once —
- * jsdom has none, and without one the tile deliberately never fetches.
+ * jsdom has none, and without one the tile deliberately never fetches. The tile
+ * still waits out its 300ms dwell, so tests using it call `dwell()`.
  */
 class OnScreenObserver {
   constructor(private readonly callback: IntersectionObserverCallback) {}
@@ -132,8 +133,54 @@ class OnScreenObserver {
   }
 }
 
-function places(photos: PlacesView["photos"]): PlacesView {
-  return { placeIdKnown: true, photos, hours: null };
+/**
+ * An observer the test drives by hand: `enter()` / `leave()` report the observed
+ * tile as on or off screen.
+ */
+class ControlledObserver {
+  static last: ControlledObserver | null = null;
+  private target: Element | null = null;
+  constructor(private readonly callback: IntersectionObserverCallback) {
+    ControlledObserver.last = this;
+  }
+  observe(target: Element) {
+    this.target = target;
+  }
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+  private report(isIntersecting: boolean) {
+    this.callback(
+      [{ isIntersecting, target: this.target } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    );
+  }
+  enter() {
+    act(() => this.report(true));
+  }
+  leave() {
+    act(() => this.report(false));
+  }
+}
+
+/** How long a tile must stay on screen before it fetches (`TILE_DWELL_MS`). */
+const DWELL_MS = 300;
+
+/** Advances the fake clock by `ms` (the whole dwell by default) inside `act`. */
+function dwell(ms = DWELL_MS) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+function places(photos: PlacesView["photos"], hours: PlacesHoursView | null = null): PlacesView {
+  return { placeIdKnown: true, photos, hours };
+}
+
+function hoursWith(openNow: boolean | null): PlacesHoursView {
+  return { openNow, closesAt: null, opensAt: null, today: 0, days: [] };
 }
 
 const ONE_PHOTO = places([
@@ -145,7 +192,12 @@ const ONE_PHOTO = places([
 ]);
 
 describe("RestaurantGridCard photo", () => {
+  beforeEach(() => {
+    // Fake timers that still move with real time, so findBy/waitFor keep polling.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -156,6 +208,7 @@ describe("RestaurantGridCard photo", () => {
     const { container } = renderHe(
       <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
     );
+    dwell();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(spy).not.toHaveBeenCalled();
     expect(container.querySelector(".tile__photo img")).toBeNull();
@@ -168,21 +221,24 @@ describe("RestaurantGridCard photo", () => {
     const { container } = renderHe(
       <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
     );
+    dwell();
     await waitFor(() => expect(spy).toHaveBeenCalledWith("r1", expect.anything()));
     expect(container.querySelector(".tile__photo")).not.toBeNull();
     expect(container.querySelector(".tile__photo img")).toBeNull();
     expect(container.querySelector(".verdict")).not.toBeNull();
   });
 
-  it("shows the first photo at tile width with the photographer's credit", async () => {
+  it("shows the first photo, at the URL the API sent, with the photographer's credit", async () => {
     vi.stubGlobal("IntersectionObserver", OnScreenObserver);
     vi.spyOn(api.kashrootApi, "getRestaurantPlaces").mockResolvedValue(ONE_PHOTO);
     const { container } = renderHe(
       <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
     );
+    dwell();
     expect(await screen.findByText("Dana K. · Google")).toBeInTheDocument();
     const img = container.querySelector<HTMLImageElement>(".tile__photo img");
-    expect(img?.getAttribute("src")).toBe("/v1/restaurants/r1/photos/0?w=680");
+    // As sent (the detail hero's width), so opening the restaurant reuses the photo.
+    expect(img?.getAttribute("src")).toBe("/v1/restaurants/r1/photos/0?w=800");
     // Transparent until it loads, so the tinted ground shows instead of a spinner.
     expect(img?.classList.contains("tile__img--in")).toBe(false);
     const title = container.querySelector(".tile__photo .tile__name");
@@ -200,6 +256,7 @@ describe("RestaurantGridCard photo", () => {
     const { container } = renderHe(
       <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
     );
+    dwell();
     await screen.findByText("Dana K. · Google");
     fireEvent.error(container.querySelector(".tile__photo img") as HTMLImageElement);
     expect(container.querySelector(".tile__photo img")).toBeNull();
@@ -213,6 +270,7 @@ describe("RestaurantGridCard photo", () => {
     const { container } = renderHe(
       <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
     );
+    dwell();
     await waitFor(() => expect(console.error).toHaveBeenCalled());
     expect(container.querySelector(".tile__photo img")).toBeNull();
     expect(container.querySelector(".verdict--match")).not.toBeNull();
@@ -224,9 +282,101 @@ describe("RestaurantGridCard photo", () => {
     const { container } = renderHe(
       <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
     );
+    dwell();
     await screen.findByText("Dana K. · Google");
     expect(container.textContent).not.toMatch(/[★☆⭐]/);
     expect(container.querySelector(".tile__meta")?.textContent).toMatch(/^[^·]+ · [^·]+$/);
+  });
+
+  it("waits 300ms on screen before fetching", async () => {
+    vi.stubGlobal("IntersectionObserver", OnScreenObserver);
+    const spy = vi.spyOn(api.kashrootApi, "getRestaurantPlaces").mockResolvedValue(ONE_PHOTO);
+    renderHe(<RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />);
+    dwell(DWELL_MS - 1);
+    expect(spy).not.toHaveBeenCalled();
+    dwell(1);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  });
+
+  it("never fetches for a tile that leaves the screen before 300ms", async () => {
+    vi.stubGlobal("IntersectionObserver", ControlledObserver);
+    const spy = vi.spyOn(api.kashrootApi, "getRestaurantPlaces").mockResolvedValue(ONE_PHOTO);
+    const { container } = renderHe(
+      <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
+    );
+    const observer = ControlledObserver.last as ControlledObserver;
+    observer.enter();
+    dwell(200);
+    observer.leave();
+    dwell(1000);
+    await act(async () => {});
+    expect(spy).not.toHaveBeenCalled();
+    expect(container.querySelector(".tile__photo img")).toBeNull();
+    // Back on screen and kept there: the dwell starts over and then it fetches.
+    observer.enter();
+    dwell();
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("RestaurantGridCard open-now badge", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal("IntersectionObserver", OnScreenObserver);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function renderWithHours(hours: PlacesHoursView | null) {
+    const spy = vi
+      .spyOn(api.kashrootApi, "getRestaurantPlaces")
+      .mockResolvedValue(places([], hours));
+    const result = renderHe(
+      <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
+    );
+    dwell();
+    return { ...result, spy };
+  }
+
+  it("shows 'open now' from Google's hours, outside the verdict pill", async () => {
+    const { container } = renderWithHours(hoursWith(true));
+    const badge = await screen.findByText(he.restaurant.hours.openNow);
+    expect(badge.classList.contains("open-badge--open")).toBe(true);
+    // Google hours are never kashrut evidence: not in the pill, nor in its row.
+    expect(badge.closest(".verdict")).toBeNull();
+    expect(badge.closest(".card__foot")).toBeNull();
+    expect(container.querySelector(".verdict--match")).not.toBeNull();
+  });
+
+  it("shows 'closed now' when Google says it is closed", async () => {
+    renderWithHours(hoursWith(false));
+    const badge = await screen.findByText(he.restaurant.hours.closedNow);
+    expect(badge.classList.contains("open-badge--closed")).toBe(true);
+  });
+
+  it("shows no badge when Google has no hours", async () => {
+    const { container, spy } = renderWithHours(null);
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    await act(async () => {});
+    expect(container.querySelector(".open-badge")).toBeNull();
+  });
+
+  it("shows no badge when the hours cannot say whether it is open", async () => {
+    const { container, spy } = renderWithHours(hoursWith(null));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    await act(async () => {});
+    expect(container.querySelector(".open-badge")).toBeNull();
+  });
+
+  it("shows no badge before the tile has fetched", () => {
+    vi.spyOn(api.kashrootApi, "getRestaurantPlaces").mockResolvedValue(places([], hoursWith(true)));
+    const { container } = renderHe(
+      <RestaurantGridCard item={view({})} saved={false} onToggleSave={noop} />,
+    );
+    expect(container.querySelector(".open-badge")).toBeNull();
   });
 });
 

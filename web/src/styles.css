@@ -1011,6 +1011,29 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The diet/distance line plus Google's open-now badge at its end. A fixed height,
+   so a tile with a badge is exactly as tall as one without; the facts truncate
+   before the badge is ever pushed out. Never in the verdict pill's row. */
+.tile__meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 17px;
+  min-width: 0;
+}
+.tile__meta-row .tile__meta {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card--grid .tile__open {
+  flex: none;
+  font-size: 9.5px;
+  line-height: 13px;
+  padding: 2px 7px;
+}
 
 /* The foot is pushed to the bottom of the body, so tiles of differing text length
    still line their pills up across a row; the 8px padding is the handoff's
