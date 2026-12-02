@@ -1,7 +1,9 @@
 # Google Places / Maps API cost audit
 
 **Date:** 2026-12-02
-**Status:** audit done, **no fixes applied yet**. Proposed diffs below await user approval.
+**Status:** audit done. **Approved plan (2026-12-02), being implemented:** Fix 1 (revised),
+open-now badge on tiles, Fixes 2–4, and the usage counter with per-`place_id` counts (§5).
+Fix 5 and Redis are **not** in scope.
 **Trigger:** monthly Google Maps Platform bill went from ~₪27 to ~₪68, reported as mostly
 Place Photos (~$7 / 1,000 after the free tier). Goals: cut the bill and make it predictable.
 
@@ -12,8 +14,18 @@ Place Photos (~$7 / 1,000 after the free tier). Goals: cut the bill and make it 
   bills Place Details at the **Enterprise** tier. So tiles **keep** the full field mask
   (`photos,regularOpeningHours,currentOpeningHours`). Only the *photo-redirect* half of
   Fix 1 stays (see "Fix 1 (revised)").
-- **Recommended plan (Option A), still awaiting explicit go-ahead:**
-  Fix 1 (revised) + open-now badge on tiles + Fixes 2–4 + the usage counter (§5).
+- **Approved plan (Option A):** Fix 1 (revised) + open-now badge on tiles + Fixes 2–4 +
+  the usage counter (§5), which also counts calls per `place_id`.
+- **Deployment fact (from the user):** the production Render server **does not sleep**,
+  even though `render.yaml` says `plan: free` with a spin-down comment. The in-process
+  Places cache therefore survives between visits and is lost only on redeploy/restart.
+  There is one `uvicorn` process, so one cache. **Redis is not needed** and is out of scope.
+- **Cache TTL stays at 10 minutes for now.** Once the per-`place_id` counts show how often
+  the same store is fetched within a day, the user decides whether to lengthen it. Open
+  questions for that decision: Google's terms on caching Places content (only place IDs may
+  be stored indefinitely, lat/lng up to 30 days; check the current Places Service Specific
+  Terms), and the unpublished lifetime of the signed `photoUri`. Hours could take a longer
+  TTL than photo URIs, because "open now" is computed locally from the cached weekly periods.
 - **Longer term (Options B/C):** take open-now from Kashroot's own `opening_hours` table
   and drop the Enterprise call from tiles. That is data work. Hours may **not** be copied
   from Google (Places terms forbid storing Places content).
@@ -62,7 +74,7 @@ sitemap endpoints (`app/api/public.py` has no Places usage).
 |---|---|
 | Photos for results never shown | Tiles use an IntersectionObserver ✅, but the `200px` look-ahead (`TILE_PREFETCH_MARGIN`) fetches tiles the user may scroll past. The gallery's `loading="lazy"` in a horizontal scroller may still load all 10 photos depending on the browser ⚠️ |
 | Multiple photos per place | Tile: photo 0 only ✅. Detail page: up to 10 ⚠️ |
-| Re-fetch on re-render or navigation | `useQuery` (`hooks/useApi.ts:42`) has stable deps and no loops ✅. Server cache `CACHE_TTL_SECONDS = 600`, **in-process only**: `render.yaml` has no Redis, and the free plan sleeps after ~15 minutes idle, so most visits start cold ⚠️ |
+| Re-fetch on re-render or navigation | `useQuery` (`hooks/useApi.ts:42`) has stable deps and no loops ✅. Server cache `CACHE_TTL_SECONDS = 600`, in-process only (no Redis in `render.yaml`). The production server does not sleep (user-confirmed), so the cache lasts until redeploy; the 10-minute TTL is the limiting factor ⚠️ |
 | Field masks | Present everywhere ✅. A′ asks for hours when only photo names are needed ⚠️ |
 | Autocomplete session tokens | Used ✅. The token isn't reset when the user abandons a search, so those requests are billed per request (minor) ⚠️ |
 | Server-side loops, build or SSR calls | Only the CLIs C and D, which are idempotent. The `places-resolve` dry run double-bills ⚠️ |
@@ -209,9 +221,9 @@ Google charges the same for any width.
   a selection.
 - **`places-resolve` dry run:** make it free, reporting "would call API" for unresolved rows the
   way `geocode` already does.
-- **Not proposed:** raising `CACHE_TTL_SECONDS`. Google's signed `photoUri` is short-lived, and
-  a sleeping free instance rarely benefits. If traffic grows, add Redis (Render Key Value) so the
-  cache survives restarts.
+- **Deferred:** raising `CACHE_TTL_SECONDS`. Decide after the per-`place_id` counts (§5) show
+  how many calls a longer TTL would save; see the handoff section for the terms and `photoUri`
+  questions. Redis is not needed while there is a single, always-on process.
 
 ### Hard ceiling (no code; user action)
 
@@ -239,11 +251,13 @@ A′ is eliminated. Estimated Enterprise cost ≈ (tile views + detail views −
 ## 5. Usage logging and forecast (proposed)
 
 Count every billable call where it is made, so none is missed. Persist the counts so they
-survive the free instance sleeping.
+survive redeploys and restarts.
 
 - **Migration `alembic/versions/0012_places_usage_daily.py`:** table
-  `places_usage_daily(day date, sku text, count int, PRIMARY KEY (day, sku))`, plus
-  `op.execute(enable_rls_sql("places_usage_daily"))`.
+  `places_usage_daily(day date, sku text, place_id text, count int, PRIMARY KEY (day, sku, place_id))`,
+  plus `op.execute(enable_rls_sql("places_usage_daily"))`. `place_id` is `''` for calls with no
+  place (Text Search, Geocoding). Storing place IDs is allowed by Google's terms. Per-place rows
+  let the CLI report the repeat rate: calls that a longer cache TTL would have avoided.
 - **`app/services/places_usage.py`:**
   ```python
   def record(sku: str) -> None:
@@ -265,7 +279,8 @@ survive the free instance sleeping.
   price table above.
 - **CLI `kashroot places-usage [--month YYYY-MM]`:** daily counts per SKU, month-to-date totals,
   straight-line projection to month end, cost per SKU =
-  `max(0, projected − free) / 1000 × price`, and the total.
+  `max(0, projected − free) / 1000 × price`, and the total. Also, per SKU, distinct places per
+  day and "calls a once-per-day cache would have avoided" (calls − distinct places per day).
 - **Tests (unittest):** forecast maths; each client method records exactly once (via
   `httpx.MockTransport`, no real network); a failed write does not raise.
 - **Client-side calls** (Maps JS, Autocomplete, browser Geocoding) are not counted server-side.
