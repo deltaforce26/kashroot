@@ -97,3 +97,9 @@ def session(sqlite_metadata) -> Session:
     with Session(engine, autoflush=False, expire_on_commit=False) as db:
         yield db
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _no_places_usage_db(monkeypatch):  # noqa: ANN001, ANN202
+    """Keep the Google usage counter off the real database in every test."""
+    monkeypatch.setattr("app.services.places_usage._write_count", lambda day, sku, place_id: None)

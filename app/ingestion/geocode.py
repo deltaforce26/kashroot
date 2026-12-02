@@ -47,6 +47,8 @@ from app.models import (
     IngestionRunState,
     Restaurant,
 )
+from app.services.places_usage import record as record_usage
+from app.services.places_usage_consts import SKU_GEOCODING
 
 PIPELINE = "geocode"
 PIPELINE_VERSION = "1.0.0"
@@ -226,6 +228,7 @@ class GoogleGeocoder:
                 raise GeocodeError(
                     f"Google Geocoding API returned HTTP {response.status_code} for {query!r}"
                 )
+            record_usage(SKU_GEOCODING)
             return response.json()
         raise GeocodeAbort(
             f"Google Geocoding API kept failing (HTTP {last_status}) after "

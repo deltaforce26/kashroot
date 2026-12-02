@@ -35,6 +35,7 @@ from app.api.schemas_places import (
 from app.core.config import settings
 from app.services.places_cache import PlacesCache, get_places_cache
 from app.services.places_consts import (
+    CACHE_KEY_DETAILS_PHOTOS_TEMPLATE,
     CACHE_KEY_DETAILS_TEMPLATE,
     CACHE_KEY_PHOTO_TEMPLATE,
     CACHE_TTL_SECONDS,
@@ -46,12 +47,15 @@ from app.services.places_consts import (
     PLACES_FIELD_MASK,
     PLACES_LANGUAGE_CODE,
     PLACES_PHOTO_MEDIA_URL,
+    PLACES_PHOTOS_ONLY_FIELD_MASK,
     PLACES_TEXT_SEARCH_FIELD_MASK,
     PLACES_TEXT_SEARCH_URL,
     REQUEST_HEADER_API_KEY,
     REQUEST_HEADER_FIELD_MASK,
 )
 from app.services.places_hours import day_rows, open_state, parse_periods, today_index
+from app.services.places_usage import details_sku, place_id_from_photo_name, record
+from app.services.places_usage_consts import SKU_PLACE_PHOTO, SKU_TEXT_SEARCH_PRO
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +73,9 @@ class PlacesClient(Protocol):
     a fake instead.
     """
 
-    def place_details(self, place_id: str) -> dict[str, Any]:  # pragma: no cover - protocol
+    def place_details(
+        self, place_id: str, field_mask: str = PLACES_FIELD_MASK
+    ) -> dict[str, Any]:  # pragma: no cover - protocol
         ...
 
     def photo_uri(self, photo_name: str, max_width_px: int) -> str:  # pragma: no cover - protocol
@@ -108,9 +114,9 @@ class GooglePlacesClient:
         self._api_key = api_key
         self._client = httpx.Client(timeout=timeout_s, transport=transport)
 
-    def place_details(self, place_id: str) -> dict[str, Any]:
+    def place_details(self, place_id: str, field_mask: str = PLACES_FIELD_MASK) -> dict[str, Any]:
         """
-        Fetch Place Details for ``place_id``, field-masked to photos and hours.
+        Fetch Place Details for ``place_id`` with the given field mask.
 
         Never lets an httpx exception escape unsanitized: transport-level errors
         can embed the request (headers included, in some httpx versions) and are
@@ -118,6 +124,7 @@ class GooglePlacesClient:
 
         Parameters:
             place_id (str): The Google place id.
+            field_mask (str): The ``X-Goog-FieldMask`` value; defaults to photos and hours.
 
         Return:
             dict[str, Any]: The raw Place Details JSON.
@@ -125,7 +132,7 @@ class GooglePlacesClient:
         url = PLACES_DETAILS_URL.format(place_id=place_id)
         headers = {
             REQUEST_HEADER_API_KEY: self._api_key,
-            REQUEST_HEADER_FIELD_MASK: PLACES_FIELD_MASK,
+            REQUEST_HEADER_FIELD_MASK: field_mask,
         }
         params = {"languageCode": PLACES_LANGUAGE_CODE}
         try:
@@ -140,6 +147,7 @@ class GooglePlacesClient:
                 f"Google Places API returned HTTP {response.status_code} "
                 f"for place details {place_id!r}"
             )
+        record(details_sku(field_mask), place_id)
 
         return response.json()
 
@@ -169,6 +177,7 @@ class GooglePlacesClient:
                 f"Google Places API returned HTTP {response.status_code} "
                 f"for photo media {photo_name!r}"
             )
+        record(SKU_PLACE_PHOTO, place_id_from_photo_name(photo_name))
         data = response.json()
         photo_uri = data.get("photoUri")
         if not photo_uri:
@@ -204,6 +213,7 @@ class GooglePlacesClient:
             raise PlacesError(
                 f"Google Places API returned HTTP {response.status_code} for Text Search"
             )
+        record(SKU_TEXT_SEARCH_PRO)
 
         return response.json()
 
@@ -279,7 +289,7 @@ class PlacesService:
         if place_id is None:
             return None
 
-        details = self._get_details(place_id)
+        details = self._get_details(place_id, photos_only=True)
         if details is None:
             return None
 
@@ -309,27 +319,41 @@ class PlacesService:
 
         return photo_uri
 
-    def _get_details(self, place_id: str) -> dict[str, Any] | None:
+    def _get_details(self, place_id: str, photos_only: bool = False) -> dict[str, Any] | None:
         """
         Fetch Place Details for ``place_id``, cache-first.
 
+        A cached full response also answers a photos-only lookup, so a photo request
+        right after an enrichment call costs nothing. A photos-only miss asks Google
+        for the ``photos`` field alone (no Enterprise hours fields).
+
         Parameters:
             place_id (str): The Google place id.
+            photos_only (bool): Whether only ``photos[]`` is needed.
 
         Return:
             dict[str, Any] | None: The raw details, or ``None`` when there is no
                 client (no key configured) or the call failed.
         """
-        cache_key = CACHE_KEY_DETAILS_TEMPLATE.format(place_id=place_id)
-        cached = self._cache.get(cache_key)
-        if cached is not None:
-            return cached
+        full_key = CACHE_KEY_DETAILS_TEMPLATE.format(place_id=place_id)
+        full = self._cache.get(full_key)
+        if full is not None:
+            return full
+
+        cache_key = full_key
+        field_mask = PLACES_FIELD_MASK
+        if photos_only:
+            cache_key = CACHE_KEY_DETAILS_PHOTOS_TEMPLATE.format(place_id=place_id)
+            field_mask = PLACES_PHOTOS_ONLY_FIELD_MASK
+            cached = self._cache.get(cache_key)
+            if cached is not None:
+                return cached
 
         if self._client is None:
             return None
 
         try:
-            details = self._client.place_details(place_id)
+            details = self._client.place_details(place_id, field_mask)
         except PlacesError as exc:
             logger.warning(LOG_PLACES_API_ERROR, place_id, "place_details", exc)
 

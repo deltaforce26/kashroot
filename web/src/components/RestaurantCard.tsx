@@ -121,30 +121,22 @@ export function RestaurantRowCard({ item, saved, onToggleSave }: CardProps) {
 
 
 /**
- * Width asked of the photo endpoint for a tile: about twice the tile's rendered
- * width (≈169px at 390pt, two columns) so it stays sharp on a 2x screen. Inside
- * the endpoint's 100–1600 bounds (`app/services/places_consts.py`).
+ * Tiles start their Places request only once they are actually on screen — no
+ * look-ahead margin. Every request costs a Google Place Details call (and the photo
+ * a Photo call), so a tile the user never sees must not pay for one.
  */
-const TILE_PHOTO_WIDTH_PX = 680;
+const TILE_PREFETCH_MARGIN = "0px";
 
 /**
- * How far ahead of the viewport a tile starts its Places request — about one tile
- * row — so the photo is usually in by the time the tile scrolls into view.
+ * A tile must stay on screen this long before it pays for Places data, so a fast
+ * fling past it costs nothing. The photo and open-now badge appear this much later.
  */
-const TILE_PREFETCH_MARGIN = "200px 0px";
+const TILE_DWELL_MS = 300;
 
 /**
- * The server hands each photo back as `/v1/restaurants/{id}/photos/{i}?w=800`,
- * sized for the detail hero. A tile re-asks at its own width; a URL with no `w`
- * (the offline fixtures' drawn placeholders) is left exactly as it came.
- */
-function atTileWidth(url: string): string {
-  return url.replace(/([?&])w=\d+/, `$1w=${TILE_PHOTO_WIDTH_PX}`);
-}
-
-/**
- * True once the element has come within `TILE_PREFETCH_MARGIN` of the viewport,
- * and true for good after that — a tile scrolled past and back does not refetch.
+ * True once the element has stayed in the viewport for `TILE_DWELL_MS`, and true
+ * for good after that — a tile scrolled past and back does not refetch. A tile that
+ * leaves the viewport before the dwell is up resets its timer and stays false.
  *
  * Without IntersectionObserver (jsdom, a very old engine) it stays false, so the
  * tile never fetches and renders body-only — the same layout a restaurant with no
@@ -156,14 +148,21 @@ function useNearViewport(ref: RefObject<Element>): boolean {
   useEffect(() => {
     const node = ref.current;
     if (near || !node || typeof IntersectionObserver === "undefined") return;
+    let timer: number | undefined;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+        window.clearTimeout(timer);
+        if (entries.some((entry) => entry.isIntersecting)) {
+          timer = window.setTimeout(() => setNear(true), TILE_DWELL_MS);
+        }
       },
       { rootMargin: TILE_PREFETCH_MARGIN },
     );
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [ref, near]);
   return near;
 }
@@ -179,8 +178,10 @@ function useNearViewport(ref: RefObject<Element>): boolean {
  * semantics (keyboard focus, middle-click, open-in-new-tab). There is no go
  * button: a card that is itself the target does not need an arrow repeating it.
  *
- * The photo is decoration, fetched lazily per tile once it nears the viewport
- * (`useTileRestaurantPlaces`). The 138px photo area is always drawn, so every
+ * The photo is decoration, fetched lazily per tile once it has been on screen for
+ * `TILE_DWELL_MS` (`useTileRestaurantPlaces`). It uses the photo URL exactly as the
+ * API sent it — the same width the detail hero asks for — so opening the restaurant
+ * reuses that one Google photo call instead of paying for a second size. The 138px photo area is always drawn, so every
  * tile in the grid is the same height: the tinted ground fills it while the
  * photo loads, and stays when there is no photo or the image fails. Google's
  * terms require the photographer's credit on every
@@ -195,6 +196,12 @@ function useNearViewport(ref: RefObject<Element>): boolean {
  * It shows no Fit Score either. At half a row card's width there is no room for
  * Layer 2 to sit anywhere but beside the verdict pill; the score keeps its labelled
  * row on the row card and on the restaurant screen.
+ *
+ * The open-now badge comes from the same Places response (Google's hours) and is
+ * never kashrut evidence. It sits at the end of the diet/distance line — two lines
+ * away from the verdict pill, never in the pill's row — and is absent when Google
+ * gave no hours. Its line keeps a fixed height, so tiles with and without a badge
+ * line up.
  */
 export function RestaurantGridCard({ item, saved, onToggleSave }: CardProps) {
   const { t } = useI18n();
@@ -207,6 +214,7 @@ export function RestaurantGridCard({ item, saved, onToggleSave }: CardProps) {
   const photo = places.data?.photos[0] ?? null;
   const showPhoto = photo !== null && photoState !== "failed";
   const credit = photo?.attributions[0]?.display_name;
+  const openNow = places.data?.hours?.openNow ?? null;
 
   return (
     <article
@@ -219,7 +227,7 @@ export function RestaurantGridCard({ item, saved, onToggleSave }: CardProps) {
           <>
             <img
               className={`tile__img${photoState === "loaded" ? " tile__img--in" : ""}`}
-              src={atTileWidth(photo.url)}
+              src={photo.url}
               alt=""
               decoding="async"
               onLoad={() => setPhotoState("loaded")}
@@ -239,7 +247,15 @@ export function RestaurantGridCard({ item, saved, onToggleSave }: CardProps) {
         </span>
       </div>
       <div className="tile__body">
-        <div className="card__meta on-tint tile__meta">{metaShort}</div>
+        <div className="tile__meta-row">
+          <div className="card__meta on-tint tile__meta">{metaShort}</div>
+          {/* Google hours, not kashrut: kept out of the verdict pill's row. */}
+          {openNow !== null && (
+            <span className={`open-badge open-badge--${openNow ? "open" : "closed"} tile__open`}>
+              {openNow ? t.restaurant.hours.openNow : t.restaurant.hours.closedNow}
+            </span>
+          )}
+        </div>
         {/* The street (or city) on a line of its own, where it can truncate without
             pushing the distance out. It is what tells two branches of one chain
             apart — see `gridCardBranches.test.tsx`. */}

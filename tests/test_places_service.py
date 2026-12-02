@@ -12,7 +12,7 @@ import httpx
 
 from app.services.places import GooglePlacesClient, PlacesError, PlacesService
 from app.services.places_cache import InMemoryPlacesCache
-from app.services.places_consts import MAX_PHOTOS
+from app.services.places_consts import MAX_PHOTOS, PLACES_FIELD_MASK
 
 FAKE_API_KEY = "test-places-key-should-never-leak"
 
@@ -130,10 +130,12 @@ class FakeClient:
         self._photo_uri = photo_uri
         self.error = error
         self.details_calls: list[str] = []
+        self.masks: list[str] = []
         self.photo_calls: list[tuple[str, int]] = []
 
-    def place_details(self, place_id: str) -> dict:
+    def place_details(self, place_id: str, field_mask: str = PLACES_FIELD_MASK) -> dict:
         self.details_calls.append(place_id)
+        self.masks.append(field_mask)
         if self.error:
             raise self.error
         return self.details

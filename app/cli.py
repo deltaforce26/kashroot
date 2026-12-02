@@ -8,10 +8,12 @@ kashroot geocode                   # dry run: free, no API calls
 kashroot geocode --apply           # geocode + write, cache-first
 kashroot places-resolve            # dry run: prints candidates, writes nothing
 kashroot places-resolve --apply    # resolve business place ids + write
+kashroot places-usage [--month YYYY-MM]   # Google API calls + month-end cost forecast
 """
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 from typing import Annotated
 
@@ -301,6 +303,57 @@ def places_resolve(
             )
     if dry_run:
         typer.secho("\n  nothing written — re-run with --apply to commit", fg=typer.colors.YELLOW)
+
+
+@app.command("places-usage")
+def places_usage(
+    month: Annotated[
+        str | None,
+        typer.Option("--month", help="Month to report, YYYY-MM (default: current month)."),
+    ] = None,
+) -> None:
+    """Report Google API calls, projected month-end cost and repeat-call savings."""
+    from app.core.consts import ISRAEL_TZ
+    from app.db.session import session_scope
+    from app.services.places_usage import today_il
+    from app.services.places_usage_consts import ERROR_BAD_MONTH, MONTH_FORMAT
+    from app.services.places_usage_report import (
+        days_in_month,
+        elapsed_days,
+        forecast_month,
+        load_month_rows,
+        repeat_stats,
+        total_cost_usd,
+        totals_by_sku,
+    )
+
+    now = dt.datetime.now(ISRAEL_TZ)
+    today = today_il()
+    try:
+        month_start = (
+            dt.datetime.strptime(month, MONTH_FORMAT).date() if month else today.replace(day=1)
+        )
+    except ValueError as exc:
+        typer.secho(ERROR_BAD_MONTH, fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+    with session_scope() as session:
+        rows = load_month_rows(session, month_start)
+
+    forecasts = forecast_month(
+        totals_by_sku(rows), elapsed_days(month_start, now), days_in_month(month_start)
+    )
+    typer.secho(f"\nplaces-usage {month_start:%Y-%m}", fg=typer.colors.CYAN, bold=True)
+    typer.echo(f"  {'sku':<22}{'to date':>10}{'projected':>11}{'cost USD':>11}")
+    for f in forecasts:
+        typer.echo(
+            f"  {f.sku:<22}{f.month_to_date:>10}{f.projected:>11}{f.projected_cost_usd:>11.2f}"
+        )
+    typer.echo(f"  {'TOTAL projected USD':<43}{total_cost_usd(forecasts):>11.2f}")
+    typer.echo("\n  repeat calls (place-level SKUs)")
+    typer.echo(f"  {'sku':<22}{'places/day':>12}{'avoidable':>11}")
+    for r in repeat_stats(rows):
+        typer.echo(f"  {r.sku:<22}{r.avg_distinct_places_per_day:>12.1f}{r.avoidable_calls:>11}")
 
 
 @app.command("db-check")

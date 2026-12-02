@@ -7,18 +7,12 @@ are readable in one place.
 
 from __future__ import annotations
 
-from zoneinfo import ZoneInfo
-
+from app.core.consts import ISRAEL_TZ as ISRAEL_TZ
 from app.models import CertificateSource, CertificateState, RecordState
 
 MAX_PAGE_LIMIT = 200
 DEFAULT_PAGE_LIMIT = 50
 DEFAULT_EXPIRY_WINDOW_DAYS = 14  # PRD §13 SLA: surface expiring certs 14 days early
-
-#: All expiry-window boundaries are civil dates in Israel — a certificate printed
-#: "valid until 15 Av" expires at the end of that day *in Israel*, regardless of the
-#: server's timezone.
-ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 
 #: Kashrut-status severity order for certificate states. Used to *enforce* the
 #: fail-safe invariant: moderation transitions (other than verify-renewal, which
