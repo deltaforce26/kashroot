@@ -32,6 +32,7 @@ from app.models.enums import (
 )
 from app.models.geocode import GeocodeCache
 from app.models.moderation import AuditLog, Flag, IngestionRun, OwnerClaim
+from app.models.places_usage import PlacesUsageDaily
 from app.models.restaurant import OpeningHours, Restaurant, RestaurantPhoto
 from app.models.user import (
     ProfileCertifierWhitelist,
@@ -42,6 +43,7 @@ from app.models.user import (
 )
 
 __all__ = [
+    "PlacesUsageDaily",
     "CERTIFICATION_LEVEL_ORDER",
     "ENUM_TYPES",
     "SOURCE_AUTHORITY",
