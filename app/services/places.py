@@ -177,12 +177,11 @@ class GooglePlacesClient:
                 f"Google Places API returned HTTP {response.status_code} "
                 f"for photo media {photo_name!r}"
             )
+        record(SKU_PLACE_PHOTO, place_id_from_photo_name(photo_name))
         data = response.json()
         photo_uri = data.get("photoUri")
         if not photo_uri:
             raise PlacesError(f"Google Places API photo media had no photoUri for {photo_name!r}")
-
-        record(SKU_PLACE_PHOTO, place_id_from_photo_name(photo_name))
 
         return photo_uri
 

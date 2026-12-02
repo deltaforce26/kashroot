@@ -34,6 +34,7 @@ SKU_PRICING: dict[str, tuple[float, int | None]] = {
 CALLS_PER_PRICE_UNIT = 1000
 
 LOG_GOOGLE_API_CALL = "google_api_call sku=%s place_id=%s"
+LOG_PLACES_USAGE_QUEUE_FULL = "places usage queue full, dropping count (sku=%s place_id=%s)"
 LOG_PLACES_USAGE_WRITE_FAILED = "places usage counter write failed (sku=%s place_id=%s): %s"
 
 UPSERT_USAGE_SQL = (
@@ -45,3 +46,9 @@ UPSERT_USAGE_SQL = (
 
 MONTH_FORMAT = "%Y-%m"
 ERROR_BAD_MONTH = "--month must look like YYYY-MM"
+
+USAGE_QUEUE_MAX_SIZE = 10000
+USAGE_WORKER_THREAD_NAME = "places-usage-writer"
+USAGE_EXIT_FLUSH_TIMEOUT_S = 3.0
+SECONDS_PER_DAY = 86400
+MIN_ELAPSED_DAYS = 1 / 24

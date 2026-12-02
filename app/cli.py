@@ -313,6 +313,7 @@ def places_usage(
     ] = None,
 ) -> None:
     """Report Google API calls, projected month-end cost and repeat-call savings."""
+    from app.core.consts import ISRAEL_TZ
     from app.db.session import session_scope
     from app.services.places_usage import today_il
     from app.services.places_usage_consts import ERROR_BAD_MONTH, MONTH_FORMAT
@@ -326,6 +327,7 @@ def places_usage(
         totals_by_sku,
     )
 
+    now = dt.datetime.now(ISRAEL_TZ)
     today = today_il()
     try:
         month_start = (
@@ -339,7 +341,7 @@ def places_usage(
         rows = load_month_rows(session, month_start)
 
     forecasts = forecast_month(
-        totals_by_sku(rows), elapsed_days(month_start, today), days_in_month(month_start)
+        totals_by_sku(rows), elapsed_days(month_start, now), days_in_month(month_start)
     )
     typer.secho(f"\nplaces-usage {month_start:%Y-%m}", fg=typer.colors.CYAN, bold=True)
     typer.echo(f"  {'sku':<22}{'to date':>10}{'projected':>11}{'cost USD':>11}")

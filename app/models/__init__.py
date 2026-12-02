@@ -43,7 +43,6 @@ from app.models.user import (
 )
 
 __all__ = [
-    "PlacesUsageDaily",
     "CERTIFICATION_LEVEL_ORDER",
     "ENUM_TYPES",
     "SOURCE_AUTHORITY",
@@ -73,6 +72,7 @@ __all__ = [
     "OwnerClaim",
     "OwnerClaimState",
     "PhotoKind",
+    "PlacesUsageDaily",
     "ProfileCertifierWhitelist",
     "RecordState",
     "Restaurant",

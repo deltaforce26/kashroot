@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import datetime as dt
+import queue
 import unittest
 from unittest import mock
 
 import httpx
 
+from app.core.consts import ISRAEL_TZ
 from app.ingestion.geocode import GoogleGeocoder
 from app.services import places_usage
-from app.services.places import GooglePlacesClient, PlacesService
+from app.services.places import GooglePlacesClient, PlacesError, PlacesService
 from app.services.places_cache import InMemoryPlacesCache
 from app.services.places_consts import (
     CACHE_KEY_DETAILS_TEMPLATE,
@@ -25,6 +27,7 @@ from app.services.places_usage_consts import (
     SKU_TEXT_SEARCH_PRO,
 )
 from app.services.places_usage_report import (
+    elapsed_days,
     forecast_month,
     repeat_stats,
     sku_cost_usd,
@@ -39,12 +42,19 @@ class RecorderMixin:
     """Patches the DB writer and captures what would have been written."""
 
     def setUp(self) -> None:  # noqa: N802
-        self.writes: list[tuple[str, str]] = []
+        self._writes: list[tuple[str, str]] = []
         patcher = mock.patch.object(
-            places_usage, "_write_count", lambda day, sku, pid: self.writes.append((sku, pid))
+            places_usage, "_write_count", lambda day, sku, pid: self._writes.append((sku, pid))
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+
+    @property
+    def writes(self) -> list[tuple[str, str]]:
+        """The writes so far, after draining the background queue."""
+        places_usage.flush(5)
+
+        return self._writes
 
 
 class ClientRecordingTests(RecorderMixin, unittest.TestCase):
@@ -70,6 +80,12 @@ class ClientRecordingTests(RecorderMixin, unittest.TestCase):
     def test_photo_uri_records_place_photo_with_parsed_place_id(self) -> None:
         client = self._client(lambda r: httpx.Response(200, json={"photoUri": "https://x/p"}))
         client.photo_uri(f"places/{PLACE_ID}/photos/p0", 800)
+        self.assertEqual(self.writes, [(SKU_PLACE_PHOTO, PLACE_ID)])
+
+    def test_photo_without_uri_still_records_then_raises(self) -> None:
+        client = self._client(lambda r: httpx.Response(200, json={}))
+        with self.assertRaises(PlacesError):
+            client.photo_uri(f"places/{PLACE_ID}/photos/p0", 800)
         self.assertEqual(self.writes, [(SKU_PLACE_PHOTO, PLACE_ID)])
 
     def test_search_text_records_once_without_place_id(self) -> None:
@@ -114,6 +130,11 @@ class RecordFailOpenTests(unittest.TestCase):
             raise RuntimeError("db down")
 
         with mock.patch.object(places_usage, "_write_count", boom):
+            places_usage.record(SKU_PLACE_PHOTO, PLACE_ID)
+            self.assertTrue(places_usage.flush(5))
+
+    def test_full_queue_drops_without_raising(self) -> None:
+        with mock.patch.object(places_usage._queue, "put_nowait", side_effect=queue.Full):
             places_usage.record(SKU_PLACE_PHOTO, PLACE_ID)
 
     def test_place_id_parsing(self) -> None:
@@ -175,8 +196,19 @@ class ForecastTests(unittest.TestCase):
         result = forecast_month(
             {SKU_PLACE_PHOTO: 3000, SKU_DETAILS_ENTERPRISE: 2000}, elapsed=0, month_length=30
         )
-        self.assertEqual({f.sku: f.projected for f in result}[SKU_PLACE_PHOTO], 90000)
+        self.assertEqual({f.sku: f.projected for f in result}[SKU_PLACE_PHOTO], 3000 * 30 * 24)
         self.assertGreater(total_cost_usd(result), 0)
+
+    def test_elapsed_days_counts_today_fractionally_in_israel_time(self) -> None:
+        month = dt.date(2026, 12, 1)
+        noon = dt.datetime(2026, 12, 2, 12, 0, tzinfo=ISRAEL_TZ)
+        self.assertAlmostEqual(elapsed_days(month, noon), 1.5)
+        utc_noon = dt.datetime(2026, 12, 2, 10, 0, tzinfo=dt.UTC)
+        self.assertAlmostEqual(elapsed_days(month, utc_noon), 1.5)
+        past = dt.datetime(2027, 1, 5, 12, 0, tzinfo=ISRAEL_TZ)
+        self.assertEqual(elapsed_days(month, past), 31)
+        future = dt.datetime(2026, 11, 5, 12, 0, tzinfo=ISRAEL_TZ)
+        self.assertGreater(elapsed_days(month, future), 0)
 
     def test_repeat_stats_ignore_blank_place_and_count_extra_calls(self) -> None:
         d1, d2 = dt.date(2026, 12, 1), dt.date(2026, 12, 2)

@@ -15,10 +15,13 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.consts import ISRAEL_TZ
 from app.models.places_usage import PlacesUsageDaily
 from app.services.places_usage_consts import (
     CALLS_PER_PRICE_UNIT,
+    MIN_ELAPSED_DAYS,
     NO_PLACE_ID,
+    SECONDS_PER_DAY,
     SKU_PRICING,
 )
 
@@ -57,25 +60,31 @@ def days_in_month(month_start: dt.date) -> int:
     return calendar.monthrange(month_start.year, month_start.month)[1]
 
 
-def elapsed_days(month_start: dt.date, today: dt.date) -> int:
+def elapsed_days(month_start: dt.date, now: dt.datetime) -> float:
     """
-    Days of the month that count as elapsed for a straight-line projection.
+    Days of the month elapsed for a straight-line projection, counting today fractionally.
 
     Parameters:
         month_start (dt.date): First day of the month being reported.
-        today (dt.date): Today's date.
+        now (dt.datetime): The current moment; converted to Israel time.
 
     Return:
-        int: ``today.day`` for the current month, the full month length for a past
-            month, and 1 for a future month (never zero).
+        float: For the current month, completed days plus the fraction of today elapsed
+            in Israel time; the full month length for a past month; and the minimum
+            floor (never zero) for a future month.
     """
+    local = now.astimezone(ISRAEL_TZ)
+    today = local.date()
     length = days_in_month(month_start)
     if (today.year, today.month) == (month_start.year, month_start.month):
-        return today.day
-    if (today.year, today.month) > (month_start.year, month_start.month):
-        return length
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        fraction = (local - midnight).total_seconds() / SECONDS_PER_DAY
 
-    return 1
+        return max(MIN_ELAPSED_DAYS, today.day - 1 + fraction)
+    if (today.year, today.month) > (month_start.year, month_start.month):
+        return float(length)
+
+    return MIN_ELAPSED_DAYS
 
 
 def sku_cost_usd(sku: str, calls: int) -> float:
@@ -97,20 +106,20 @@ def sku_cost_usd(sku: str, calls: int) -> float:
 
 
 def forecast_month(
-    month_to_date: Mapping[str, int], elapsed: int, month_length: int
+    month_to_date: Mapping[str, int], elapsed: float, month_length: int
 ) -> list[SkuForecast]:
     """
     Project month-to-date counts to month end, in a straight line, and price them.
 
     Parameters:
         month_to_date (Mapping[str, int]): Calls so far, per SKU.
-        elapsed (int): Days elapsed (at least 1).
+        elapsed (float): Days elapsed (fractional; floored at a small minimum).
         month_length (int): Days in the month.
 
     Return:
         list[SkuForecast]: One entry per SKU, sorted by SKU name.
     """
-    days = max(1, elapsed)
+    days = max(MIN_ELAPSED_DAYS, elapsed)
 
     return [
         SkuForecast(

@@ -18,7 +18,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
-from app.api.admin.consts import ISRAEL_TZ
+from app.core.consts import ISRAEL_TZ
 from app.services.places_consts import DAYS_PER_WEEK, HOURS_PER_DAY, MINUTES_PER_HOUR
 
 MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR
