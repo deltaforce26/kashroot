@@ -30,6 +30,10 @@ PLACES_TEXT_SEARCH_FIELD_MASK = (
 #: Google Places is never called from search lists, only a single restaurant's page).
 PLACES_FIELD_MASK = "photos,regularOpeningHours,currentOpeningHours"
 
+#: The photo redirect needs only photo names. "photos" alone is billed as Place Details
+#: Essentials (IDs Only), which has no charge; the hours fields are Enterprise.
+PLACES_PHOTOS_ONLY_FIELD_MASK = "photos"
+
 #: Hebrew results, matching the rest of the public API's Israel-first locale default.
 PLACES_LANGUAGE_CODE = "he"
 
@@ -44,7 +48,7 @@ MIN_PHOTO_WIDTH_PX = 100
 MAX_PHOTO_WIDTH_PX = 1600
 
 #: Hard cap on photos returned by the enrichment endpoint (cost + payload size).
-MAX_PHOTOS = 10
+MAX_PHOTOS = 4
 
 #: Cache TTL for both the place-details response and each resolved photo URI. Short
 #: enough to keep ``currentOpeningHours.openNow`` fresh, well under Google's 30-day
@@ -54,6 +58,7 @@ CACHE_TTL_SECONDS = 600
 
 CACHE_KEY_PREFIX = "places"
 CACHE_KEY_DETAILS_TEMPLATE = f"{CACHE_KEY_PREFIX}:details:{{place_id}}"
+CACHE_KEY_DETAILS_PHOTOS_TEMPLATE = f"{CACHE_KEY_PREFIX}:details-photos:{{place_id}}"
 CACHE_KEY_PHOTO_TEMPLATE = f"{CACHE_KEY_PREFIX}:photo:{{place_id}}:{{index}}:{{width_px}}"
 
 PROVIDER_GOOGLE = "google"

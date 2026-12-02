@@ -749,7 +749,7 @@ def test_shared_query_between_branches_costs_one_api_call(session):
 # --------------------------------------------------------------------------------------
 
 
-def test_migration_chain_heads_at_0011():
+def test_migration_chain_heads_at_0012():
     from pathlib import Path
 
     from alembic.config import Config
@@ -757,7 +757,11 @@ def test_migration_chain_heads_at_0011():
 
     root = Path(__file__).resolve().parents[1]
     script = ScriptDirectory.from_config(Config(str(root / "alembic.ini")))
-    assert script.get_heads() == ["0011_google_place_id_non_unique"]
+    assert script.get_heads() == ["0012_places_usage_daily"]
+    assert (
+        script.get_revision("0012_places_usage_daily").down_revision
+        == "0011_google_place_id_non_unique"
+    )
     assert (
         script.get_revision("0011_google_place_id_non_unique").down_revision
         == "0010_business_place_source"

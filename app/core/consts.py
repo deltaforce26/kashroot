@@ -7,6 +7,7 @@ not literals scattered through the modules that consume them.
 from __future__ import annotations
 
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 
 class StorageBackend(StrEnum):
@@ -35,3 +36,6 @@ DEFAULT_SUPABASE_TIMEOUT_SECONDS = 30.0
 UNKNOWN_STORAGE_BACKEND_ERROR = (
     "KASHROOT_STORAGE_BACKEND={backend!r} is not a valid backend; expected one of: {allowed}."
 )
+
+#: Civil-date timezone for every Israel-local boundary (expiry windows, usage days).
+ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
