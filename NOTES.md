@@ -259,3 +259,20 @@ rabbanut branch is unexercised.
 - Owner-portal upload path for certificate photos (the moderator upload/review flow
   exists; owner submissions need their own auth + actor labeling).
 - Pesach mode in MVP or fast-follow (PRD §21.3).
+
+## Anonymous search-event logging (`search_events`)
+
+`POST /v1/search` page 1 writes one row (hour-truncated UTC time, city slug + source, `had_query`,
+verdict counts over the whole candidate set, device/OS class from the User-Agent, `client` from
+`X-Kashroot-Client`). It never stores the profile, coordinates, query text, raw User-Agent, IP or
+any user/session id. Logging is best-effort (SAVEPOINT + try/except) and cannot affect search.
+
+- **Retention is 12 months and must be scheduled:** run `kashroot purge-search-events --apply`
+  (dry run without `--apply`) from cron / a Render cron job, e.g. weekly.
+- **Stats:** `GET /api/admin/stats/searches?from=YYYY-MM-DD&to=YYYY-MM-DD` (moderator bearer
+  token) returns searches per `(city_slug, device_type)`. Equivalent SQL:
+  `SELECT city_slug, device_type, count(*) FROM search_events WHERE searched_at >= :from AND
+  searched_at < :to GROUP BY 1, 2 ORDER BY 3 DESC;`
+- **CORS:** `X-Kashroot-Client` is a custom header, which would force a preflight if the web app
+  ever called the API cross-origin. It is same-origin (Vite proxy / Vercel rewrite), so no
+  preflight occurs. If CORS middleware is ever added, `X-Kashroot-Client` must be allowed.

@@ -9,6 +9,7 @@ kashroot geocode --apply           # geocode + write, cache-first
 kashroot places-resolve            # dry run: prints candidates, writes nothing
 kashroot places-resolve --apply    # resolve business place ids + write
 kashroot places-usage [--month YYYY-MM]   # Google API calls + month-end cost forecast
+kashroot purge-search-events [--apply]    # delete search_events older than 12 months (schedule it)
 """
 
 from __future__ import annotations
@@ -22,8 +23,10 @@ import typer
 from app.ingestion.geocode import GeocodeError, GoogleGeocoder, geocode_restaurants
 from app.ingestion.places_resolve import PlacesResolveError, resolve_places
 from app.ingestion.seed_import import DEFAULT_CSV_PATH, SeedImportError, import_seed
+from app.services.search_events_cli import purge_search_events
 
 app = typer.Typer(help="Kashroot backend admin commands.", no_args_is_help=True)
+app.command("purge-search-events")(purge_search_events)
 
 
 @app.command("seed-import")
