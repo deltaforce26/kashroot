@@ -16,7 +16,8 @@ and the one-time Search Console steps. Companion to `deploy-runbook.md`.
 | URL | Indexable? | Notes |
 |---|---|---|
 | `/` | **yes** | Anonymous visitors get the landing page: what the app does, a call-to-action into onboarding, and every city with a sample of restaurant links (from `GET /v1/directory`, facts only). Those links are how the `/r/<id>` pages get discovered. Visitors with a profile get the Home list at the same URL. `WebSite` JSON-LD on both. |
-| `/r/<id>` | **yes** | Profile-free facts page. `Restaurant` JSON-LD (name, address, geo, phone). No verdict, no cuisine claim, no rating markup — a certificate says "certified by X", never "is kosher"; the app reports facts, it never rules. |
+| `/r/<id>`, `/city/<slug>`, `/city/<slug>/<certifier>`, `/certifier/<slug>` | **yes** | **Prerendered at build time** (see below): real title, description, canonical, `og:*`, `<h1>` and content in the raw HTML. Unknown ids/slugs get a real **404** (`dist/404.html`, `noindex`). |
+| `/r/<id>` (runtime) | **yes** | Profile-free facts page. `Restaurant` JSON-LD (name, address, geo, phone). No verdict, no cuisine claim, no rating markup — a certificate says "certified by X", never "is kosher"; the app reports facts, it never rules. |
 | `/onboarding/*`, `/search`, `/saved*`, `/map`, `/profile`, `/filters` | `noindex` | Thin, profile-dependent, or legacy redirects. Also disallowed in `robots.txt`. |
 | `/robots.txt` | static | Served by Vercel from `web/public/`. **Never** proxied to the API: if the API is asleep and `robots.txt` times out, Google pauses crawling the whole site. |
 | `/sitemap.xml` | proxied | `web/vercel.json` rewrites it to `GET /v1/sitemap.xml` on the API, which lists `/` and every `/r/<id>` with `lastmod`. |
@@ -70,12 +71,17 @@ the new domain until it is updated.
 ```bash
 curl -s https://<origin>/robots.txt
 curl -s https://<origin>/sitemap.xml | head -20
-curl -s https://<origin>/r/<id> | grep -o '<title>[^<]*'   # static default; the real title is set by JS
+# Prerendered: 200, the restaurant's own title/canonical/h1, no JS needed
+curl -s -w '%{http_code}\n' https://<origin>/r/<id> | grep -oE '<title>[^<]*|rel="canonical" href="[^"]*"|<h1>[^<]*|^[0-9]{3}$'
+# Unknown id: 404 + noindex (not the app shell with 200)
+curl -s -o /dev/null -w '%{http_code}\n' https://<origin>/r/00000000-0000-0000-0000-000000000000
+# SPA routes still 200
+curl -s -o /dev/null -w '%{http_code}\n' https://<origin>/search
 ```
 
-The last line shows only the `index.html` default — the per-page title, description,
-canonical and JSON-LD are set at runtime. Google renders JavaScript, so URL Inspection
-→ "View crawled page" → "More info" is where to confirm the rendered `<head>`. Then
+After the app boots, the runtime head (`src/seo/useDocumentHead.ts`) updates the same
+tags in place. URL Inspection → "View crawled page" → "More info" confirms the
+rendered `<head>`. Then
 watch Search Console → Pages for the `/r/…` URLs to move from "Discovered" to
 "Indexed"; expect days to a few weeks on a new domain.
 
@@ -83,14 +89,69 @@ watch Search Console → Pages for the `/r/…` URLs to move from "Discovered" t
 
 ## Known limits and the next steps that would move ranking
 
-- **No server rendering.** Everything is a client-rendered SPA. Google copes, but
-  indexing is slower and other engines/link previews (WhatsApp, Telegram) show only
-  the `index.html` defaults. Pre-rendering `/r/<id>` at build or edge time is the
-  next step if link previews matter for sharing.
-- **City pages.** `/city/jerusalem` style listing pages would target the queries
-  people actually type ("kosher restaurants Jerusalem", "מסעדות כשרות ירושלים").
-  They need a profile-free listing endpoint (facts only) to stay honest.
+- **Prerendered pages are as fresh as the last deploy** — see the next section.
+- **Restaurant titles are `<name>, <address>, <city> · Kashroot`** (city dropped
+  when the address already ends in it; either part dropped when missing), the same at
+  build time and after boot, so chain branches no longer share a title (0 duplicate
+  titles across 662 restaurant pages, Dec 2026). Address spellings that differ from
+  the city name (e.g. "פתח תקווה" vs "פתח תקוה") still repeat the city.
 - **URLs are UUIDs.** `/r/<uuid>` works but `/r/<slug>` reads better in results.
   Needs a stored, unique slug per restaurant and a redirect from the UUID form.
 - **Coverage is the moat, for search too.** Every restaurant added to the corpus is
   another indexable page.
+
+---
+
+## Build-time prerendering
+
+`npm run build` (in `web/`) = `tsc` → `vite build` → `node scripts/prerender.mjs`.
+The script reads `GET /v1/sitemap.xml`, fetches one `GET /v1/directory/cities/<slug>`
+per city and one `GET /v1/directory/certifiers/<slug>` per certifier (any restaurant
+those miss falls back to `GET /v1/restaurants/<id>`), and writes one HTML file per
+sitemap URL — `dist/r/<id>.html`, `dist/city/<slug>.html`,
+`dist/city/<slug>/<certifier>.html`, `dist/certifier/<slug>.html` — plus
+`dist/404.html`. Templates live in `web/src/seo/prerender.ts` (unit-tested in
+`src/test/prerender.test.tsx`) and reuse the runtime head builders, so the static and
+live titles match. Each file is the built `index.html` with the route's head and a
+plain facts-only body inside `#root`; React's `createRoot` replaces it on boot (no
+hydration), so the app behaves exactly as before.
+
+- **No certificate status in static HTML** — not in body, title, description, `og:*`
+  or JSON-LD. The status slot reads "בודקים את סטטוס התעודה…" until the live app
+  answers. A static page can be weeks old; doubt must never look like a match.
+  The restaurant meta/`og:description` the app sets after boot is the *same*
+  status-free text (`staticPage.restaurantDescription`), so a snippet Google takes
+  from the rendered page cannot show a status either.
+- **Non-ASCII slugs.** `slugify_city` falls back to Hebrew when a city has no English
+  name; the sitemap percent-encodes it. The page is written under the *decoded*
+  name (`dist/city/קרית-טבעון.html`), which is the file a static host looks up for
+  the encoded request URL; the canonical is the sitemap's encoded path, unchanged.
+  Segments that are empty, `.`/`..`, contain a separator or control character, or
+  don't decode, fail the build.
+- **Vercel routing** (`web/vercel.json`): `cleanUrls: true` serves `r/<id>.html` at
+  `/r/<id>`; `trailingSlash: false` 308s `/r/<id>/` to the canonical form. The SPA
+  catch-all excludes `/r/`, `/city/`, `/certifier/`, so a path there with no file gets
+  `404.html` with status 404 (it still loads the app, so a person sees the page if
+  the listing exists live). Removed listings return 404, not 410.
+- **Fail-loud build.** If the API is unreachable after retries (5 attempts, 90 s
+  timeout each, for Render cold starts), any sitemap entry can't be rendered, or the
+  sitemap holds implausibly few entries (< 200 restaurants / 20 cities / 5
+  certifiers; override with `PRERENDER_MIN_*`), the build fails and Vercel keeps the
+  previous deployment. There is no "plain SPA" fallback on purpose: with the
+  narrowed rewrite, a build without pages would 404 the whole catalogue.
+  `PRERENDER_API_ORIGIN` points the script at another API.
+- **PWA:** prerendered pages are excluded from the service-worker precache
+  (`globIgnores` in `vite.config.ts`); an installed app navigates via `index.html`.
+
+### Keeping pages fresh
+
+A restaurant added after the last build 404s on a hard load (in-app navigation still
+works) until the next deploy; a removed one keeps its stale page until then. Options,
+not set up yet:
+
+1. **Deploy hook on data change.** Vercel → Project → Settings → Git → Deploy Hooks →
+   create one; call it (`curl -X POST <hook-url>`) after `kashroot seed-import --apply`
+   or an admin publish. Keep the URL secret (env var on the API / admin side).
+2. **Daily scheduled rebuild** as a safety net — e.g. a GitHub Actions `schedule:`
+   workflow or a Render cron job that POSTs the same hook once a day.
+

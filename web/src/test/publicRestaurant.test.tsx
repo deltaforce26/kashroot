@@ -126,15 +126,20 @@ describe("the public restaurant page", () => {
     renderApp("/r/r-nougatine");
     await screen.findByRole("heading", { level: 1, name: "נוגטין" });
 
-    await waitFor(() => expect(document.title).toBe("נוגטין · Nougatine · Kashroot"));
+    await waitFor(() => expect(document.title).toBe("נוגטין, עוזיאל 28, בית וגן, ירושלים · Kashroot"));
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
       `${window.location.origin}/r/r-nougatine`,
     );
     const description =
       document.head.querySelector('meta[name="description"]')?.getAttribute("content") ?? "";
-    expect(description).toContain("נוגטין");
-    expect(description).toContain("ירושלים");
-    expect(description).toContain("בד״ץ מהדרין — הרב רובין");
+    // The same status-free text the build-time static page carries: no certifier
+    // stated as the place's kashrut, nothing a stale snippet could keep claiming.
+    expect(description).toBe(he.staticPage.restaurantDescription("נוגטין", "עוזיאל 28, בית וגן, ירושלים"));
+    expect(description).not.toContain("בד״ץ מהדרין");
+    expect(description).not.toMatch(/כשרות:|לא רשומה/);
+    expect(document.head.querySelector('meta[property="og:description"]')?.getAttribute("content")).toBe(
+      description,
+    );
     expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
 
     const data = JSON.parse(jsonLd()) as Record<string, unknown>;
@@ -199,7 +204,7 @@ describe("the public restaurant page", () => {
     expect(container.querySelector(".fit")).not.toBeNull();
     expect(screen.queryByRole("link", { name: he.publicRestaurant.cta })).toBeNull();
     // …and it declares the same head the public page would.
-    await waitFor(() => expect(document.title).toBe("מזנון הפסגה · Hapisga Deli · Kashroot"));
+    await waitFor(() => expect(document.title).toBe("מזנון הפסגה, הפסגה 23, בית וגן, ירושלים · Kashroot"));
     expect(jsonLd()).toContain('"@type":"Restaurant"');
   });
 

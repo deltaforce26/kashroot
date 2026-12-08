@@ -541,17 +541,16 @@ const he = {
   },
 
   // What search engines and share cards read (src/seo/). Facts only: a description
-  // names the place, the city and the certifiers on record, never whether it
+  // names the place and city, never a certificate's status or whether it
   // matches anyone — a crawler has no profile to match against.
   seo: {
     brandTitle: "Kashroot — כשרות לפי הסטנדרט שלך",
     siteDescription:
       "מסעדות כשרות שנבדקות מול הסטנדרט שלכם: מגדירים פעם אחת אילו גופי כשרות אתם מקבלים ומה חייב להופיע בתעודה — וכל מסעדה מוצגת עם התשובה והראיות מאחוריה.",
     onboardingTitle: "הגדרת פרופיל כשרות",
-    restaurantDescription: (name: string, city: string | null, certifiers: string | null) =>
-      [name, city, certifiers ? `כשרות: ${certifiers}` : "לא רשומה אצלנו תעודת כשרות"]
-        .filter(Boolean)
-        .join(" · ") + " · עובדות התעודה כפי שפורסמו, ובדיקה מול פרופיל הכשרות שלכם ב־Kashroot.",
+    // A restaurant page's description is `staticPage.restaurantDescription`, the same
+    // at build time and after boot: no certifier-as-status, no "no certificate".
+
     // The directory pages (views/CityDirectory.tsx, views/CertifierDirectory.tsx):
     // a count of what is on record and nothing about what it is worth.
     // A certifier is named as what the records list beside a restaurant — never as
@@ -562,6 +561,22 @@ const he = {
       `${restaurantsHe(n)} ב${city} שבמאגר רשום לצידן ${certifier} כגוף הכשרות — שם, כתובת ועובדות התעודה כפי שפורסמו, ב־Kashroot.`,
     certifierDescription: (certifier: string, n: number, cities: number) =>
       `${restaurantsHe(n)} ב${citiesHe(cities)} שבמאגר רשום לצידן ${certifier} כגוף הכשרות — שם, כתובת ועיר כפי שנרשמו, ב־Kashroot.`,
+  },
+
+  // The build-time static pages (src/seo/prerender.ts) — what a crawler reads in the
+  // raw HTML before the app boots and replaces it. Facts that do not go stale only:
+  // a certificate's status is never written into a static page, because a page built
+  // last week cannot know whether the certificate is still in force today. The
+  // status slot carries `statusPending` until the live app answers.
+  staticPage: {
+    statusPending: "בודקים את סטטוס התעודה…",
+    address: "כתובת",
+    city: "עיר",
+    certifiers: "גוף כשרות",
+    restaurantDescription: (name: string, place: string | null) =>
+      `${[name, place].filter(Boolean).join(" · ")} — פרטי המקום וגוף הכשרות שבמאגר. סטטוס התעודה נבדק בזמן אמת ב־Kashroot.`,
+    notFoundTitle: "הדף לא נמצא",
+    notFoundBody: "הכתובת הזאת לא קיימת אצלנו. ייתכן שהקישור ישן, או שהמקום הוסר מהמאגר.",
   },
 
   // The profile-free restaurant page (views/RestaurantPublic.tsx): the facts on
@@ -1133,17 +1148,23 @@ const en: Strings = {
     siteDescription:
       "Kosher restaurants checked against your own kashrut standard: set once which certifiers you accept and what must appear on the certificate, and every restaurant is shown with the answer and the evidence behind it.",
     onboardingTitle: "Set up your kashrut profile",
-    restaurantDescription: (name: string, city: string | null, certifiers: string | null) =>
-      [name, city, certifiers ? `Kashrut: ${certifiers}` : "No kashrut certificate on record"]
-        .filter(Boolean)
-        .join(" · ") +
-      " · Certificate facts as published, checked against your own kashrut profile on Kashroot.",
     cityDescription: (city: string, n: number) =>
       `${restaurantsEn(n)} in ${city} with a kashrut certificate on record, by certifier — certificate facts as published, on Kashroot.`,
     cityCertifierDescription: (city: string, certifier: string, n: number) =>
       `${restaurantsEn(n)} in ${city} listed on record with ${certifier} as the certifier — name, address and certificate facts as published, on Kashroot.`,
     certifierDescription: (certifier: string, n: number, cities: number) =>
       `${restaurantsEn(n)} in ${citiesEn(cities)} listed on record with ${certifier} as the certifier — name, address and city as recorded, on Kashroot.`,
+  },
+
+  staticPage: {
+    statusPending: "Checking certification status…",
+    address: "Address",
+    city: "City",
+    certifiers: "Certifier",
+    restaurantDescription: (name: string, place: string | null) =>
+      `${[name, place].filter(Boolean).join(" · ")} — the place and the certifier on record. Certificate status is checked live on Kashroot.`,
+    notFoundTitle: "Page not found",
+    notFoundBody: "This address does not exist here. The link may be old, or the place may have been removed from our records.",
   },
 
   publicRestaurant: {

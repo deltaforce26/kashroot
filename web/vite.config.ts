@@ -74,6 +74,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,woff2,png,svg}"],
+        // The ~950 build-time SEO pages (scripts/prerender.mjs) are for crawlers and
+        // first loads; an installed app navigates through `index.html` like before.
+        // They are written after this manifest is generated anyway — this keeps them
+        // out if that order ever changes.
+        globIgnores: ["**/node_modules/**", "r/**", "city/**", "certifier/**", "404.html"],
         navigateFallback: "index.html",
         // The SPA fallback answers *navigations* with index.html. A browser with the
         // worker installed that opens /robots.txt or /sitemap.xml is navigating, and
