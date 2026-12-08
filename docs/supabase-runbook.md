@@ -247,8 +247,16 @@ project extension objects can belong to `supabase_admin`, so neither 0008 nor 00
 can enable RLS on it or revoke its default `anon` grants (0008 also skipped the revoke
 for it, so the "privilege revoke still applies" assurance this section used to give
 was wrong). It holds no Kashroot data, but it is writable through the publishable key,
-and edited rows would corrupt PostGIS coordinate transforms. Options, best first:
+and edited rows would corrupt PostGIS coordinate transforms. Confirmed on the
+production project (2026-12-08): the advisor's table is `spatial_ref_sys`, owner
+`supabase_admin`. Options, best first:
 
+0. **Stop serving `public` over the Data API.** Kashroot has no PostgREST client, so
+   nothing needs it: Project Settings → Data API → remove `public` from *Exposed
+   schemas* (or turn the Data API off). This closes every table, not just this one,
+   and the advisor's RLS lints only look at exposed schemas, so the finding should
+   clear. Storage (evidence photos) is a separate API and is unaffected. Re-check
+   with Advisors → Security afterwards; if the finding stays, continue below.
 1. Ask Supabase support to run, as the table owner:
 
    ```sql
