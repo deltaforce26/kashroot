@@ -257,6 +257,10 @@ production project (2026-12-08): the advisor's table is `spatial_ref_sys`, owner
    and the advisor's RLS lints only look at exposed schemas, so the finding should
    clear. Storage (evidence photos) is a separate API and is unaffected. Re-check
    with Advisors → Security afterwards; if the finding stays, continue below.
+   **Done on production 2026-12-08** (`public` and `graphql_public` removed); the
+   critical finding cleared and the API, search and admin were verified unaffected.
+   The remaining `extension_in_public` warnings for `postgis`/`pg_trgm` are accepted:
+   PostGIS cannot be relocated without dropping every geography column.
 1. Ask Supabase support to run, as the table owner:
 
    ```sql
