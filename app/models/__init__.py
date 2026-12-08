@@ -34,6 +34,7 @@ from app.models.geocode import GeocodeCache
 from app.models.moderation import AuditLog, Flag, IngestionRun, OwnerClaim
 from app.models.places_usage import PlacesUsageDaily
 from app.models.restaurant import OpeningHours, Restaurant, RestaurantPhoto
+from app.models.search_event import SearchEvent
 from app.models.user import (
     ProfileCertifierWhitelist,
     SavedList,
@@ -80,6 +81,7 @@ __all__ = [
     "RestaurantStatus",
     "SavedList",
     "SavedListItem",
+    "SearchEvent",
     "SourceDocument",
     "SourceDocumentKind",
     "User",

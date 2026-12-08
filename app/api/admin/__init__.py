@@ -26,6 +26,7 @@ Module map:
     actions      — resolve-review, resolve-flag, degrade, verify-renewal
     photos       — evidence upload, listing, and review
     restaurants  — the full directory: browse every record, edit or hand-enter one
+    search_stats — read-only searches per city / device type (search_events)
     certificates — hand-enter a certificate on an existing restaurant; certifier picker
 """
 
@@ -38,6 +39,7 @@ from app.api.admin.certificates import router as certificates_router
 from app.api.admin.photos import router as photos_router
 from app.api.admin.queues import router as queues_router
 from app.api.admin.restaurants import router as restaurants_router
+from app.api.admin.search_stats import router as search_stats_router
 
 router = APIRouter(
     prefix="/api/admin",
@@ -49,5 +51,6 @@ router.include_router(actions_router)
 router.include_router(photos_router)
 router.include_router(restaurants_router)
 router.include_router(certificates_router)
+router.include_router(search_stats_router)
 
 __all__ = ["router"]
