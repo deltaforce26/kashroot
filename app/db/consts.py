@@ -109,7 +109,43 @@ RLS_UNPROTECTED_TEMPLATE = (
     "write these over PostgREST. Run `alembic upgrade head`."
 )
 RLS_EXTENSION_TABLE_HINT = (
-    "no RLS on {tables} — extension-owned reference data, not alterable by the connecting "
-    "role, so migration 0008 stepped over it. No Kashroot data lives there, and that "
-    "migration's privilege revoke still keeps PostgREST out."
+    "no RLS on {tables} — extension-owned reference data the connecting role cannot "
+    "alter, so migrations 0008/0013 could not enable RLS on it. Supabase's advisor will "
+    "keep flagging it; see docs/supabase-runbook.md, 'Row-Level Security'."
+)
+
+#: Every relation PostgREST could serve from ``public`` on which ``anon`` or
+#: ``authenticated`` holds any table privilege (directly or through PUBLIC), and
+#: whether it belongs to an extension. Kashroot grants them nothing, so any row here
+#: is a leftover of Supabase's default grants that migrations 0008/0013 could not
+#: revoke. The ``pg_roles`` join makes it return nothing on a plain Postgres.
+POSTGREST_PRIVILEGE_QUERY = """
+SELECT c.relname,
+       r.rolname,
+       EXISTS (
+           SELECT 1
+           FROM pg_depend d
+           WHERE d.classid = 'pg_class'::regclass
+             AND d.objid = c.oid
+             AND d.deptype = 'e'
+       )
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_roles r ON r.rolname IN ('anon', 'authenticated')
+WHERE n.nspname = 'public'
+  AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+  AND has_table_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+ORDER BY c.relname, r.rolname
+"""
+
+POSTGREST_CLEAN_TEXT = "anon/authenticated hold no privilege in public"
+POSTGREST_EXPOSED_TEMPLATE = (
+    "anon/authenticated still hold privileges on {tables} — reachable with the "
+    "publishable key. Run `alembic upgrade head`; if it persists, see the migration "
+    "0013 warnings."
+)
+POSTGREST_EXTENSION_HINT = (
+    "anon/authenticated still hold privileges on extension table(s) {tables}, which the "
+    "connecting role could not revoke. Reference data only, but writable rows break "
+    "PostGIS; see docs/supabase-runbook.md, 'Row-Level Security'."
 )

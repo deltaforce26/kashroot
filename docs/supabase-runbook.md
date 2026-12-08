@@ -224,10 +224,46 @@ Two consequences worth knowing:
   table, and 0008 only swept what existed when it ran. Use
   `app.db.rls.enable_rls_sql("<table>")`; `kashroot db-check` fails if you forget.
 
-`spatial_ref_sys` may still be listed as unprotected if PostGIS was installed from the
-dashboard rather than by migration 0001 — the table then belongs to another role and
-no migration of ours can alter it. It holds public EPSG reference data and the
-privilege revoke still applies, so `db-check` reports it as a note, not a failure.
+### When the advisor still reports `rls_disabled_in_public`
+
+Migration `0013_rls_resweep_public_schema` repeats 0008 over *everything* in `public`,
+including tables created outside Alembic (dashboard, SQL editor) and views, and
+without 0008's ownership filter: each `ALTER`/`REVOKE` is tried, and one the role is
+not allowed to run is logged as a `WARNING: kashroot 0013: ...` line instead of
+aborting. Read those lines in the `alembic upgrade head` output, then run
+`kashroot db-check`, which now reports both RLS and any privilege `anon` /
+`authenticated` still hold.
+
+To see what the advisor sees, in the SQL editor:
+
+```sql
+select tablename, tableowner from pg_tables
+where schemaname = 'public' and not rowsecurity;
+```
+
+A table this leaves flagged is one the migrating role (`postgres`) does not own. In
+practice that is **`spatial_ref_sys`**, PostGIS's EPSG reference table: on a hosted
+project extension objects can belong to `supabase_admin`, so neither 0008 nor 0013
+can enable RLS on it or revoke its default `anon` grants (0008 also skipped the revoke
+for it, so the "privilege revoke still applies" assurance this section used to give
+was wrong). It holds no Kashroot data, but it is writable through the publishable key,
+and edited rows would corrupt PostGIS coordinate transforms. Options, best first:
+
+1. Ask Supabase support to run, as the table owner:
+
+   ```sql
+   alter table public.spatial_ref_sys enable row level security;
+   create policy spatial_ref_sys_read on public.spatial_ref_sys for select using (true);
+   revoke insert, update, delete, truncate on public.spatial_ref_sys from anon, authenticated;
+   ```
+
+   The read policy matters: the backend is **not** this table's owner, and PostGIS
+   looks up SRID 4326 here for `geography` distance math. RLS with no policy would
+   hide those rows from the backend too and break search. Read-only EPSG data is
+   public anyway.
+2. If support cannot, accept the finding for that one table in the advisor and
+   record why. Do **not** drop and recreate PostGIS in another schema:
+   `drop extension postgis cascade` drops every `geography` column with it.
 
 ## Going back to local Docker
 

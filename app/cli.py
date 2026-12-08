@@ -363,8 +363,9 @@ def db_check() -> None:
     Reports how the connection was tuned (Supabase TLS, transaction-pooler prepared
     statement handling), whether PostGIS is installed and reachable on the current
     search_path, which Alembic revision the database is at, and whether every table
-    in `public` has Row-Level Security enabled. An unprotected table fails the check:
-    on Supabase it is world-readable through PostgREST (see migration 0008).
+    in `public` has Row-Level Security enabled and is withheld from PostgREST's `anon`
+    and `authenticated` roles. An unprotected or still-granted table fails the check:
+    on Supabase it is world-readable through PostgREST (see migrations 0008, 0013).
     """
     from sqlalchemy import text
 
@@ -374,13 +375,17 @@ def db_check() -> None:
         ALEMBIC_REVISION_QUERY,
         DIRECT_HOST_HINT,
         POSTGIS_VERSION_QUERY,
+        POSTGREST_CLEAN_TEXT,
+        POSTGREST_EXPOSED_TEMPLATE,
+        POSTGREST_EXTENSION_HINT,
+        POSTGREST_PRIVILEGE_QUERY,
         PUBLIC_TABLE_RLS_QUERY,
         RLS_CLEAN_TEMPLATE,
         RLS_EXTENSION_TABLE_HINT,
         RLS_UNPROTECTED_TEMPLATE,
         SERVER_VERSION_QUERY,
     )
-    from app.db.rls import classify_public_tables
+    from app.db.rls import classify_postgrest_privileges, classify_public_tables
     from app.db.session import engine
 
     profile = profile_for_url(app_settings.database_url)
@@ -401,6 +406,7 @@ def db_check() -> None:
             postgis = connection.execute(text(POSTGIS_VERSION_QUERY)).scalar_one_or_none()
             revision = connection.execute(text(ALEMBIC_REVISION_QUERY)).scalar_one_or_none()
             rls_rows = connection.execute(text(PUBLIC_TABLE_RLS_QUERY)).all()
+            privilege_rows = connection.execute(text(POSTGREST_PRIVILEGE_QUERY)).all()
     except Exception as exc:
         typer.secho(f"  connection FAILED: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
@@ -431,7 +437,17 @@ def db_check() -> None:
         hint = RLS_EXTENSION_TABLE_HINT.format(tables=", ".join(rls.unprotected_extension_tables))
         typer.secho(f"  NOTE: {hint}", fg=typer.colors.YELLOW)
 
-    if postgis is None or revision is None or not rls.is_clean:
+    exposure = classify_postgrest_privileges(privilege_rows)
+    if exposure.is_clean:
+        typer.secho(f"  postgrest privileges   {POSTGREST_CLEAN_TEXT}", fg=typer.colors.GREEN)
+    else:
+        message = POSTGREST_EXPOSED_TEMPLATE.format(tables=", ".join(exposure.app_tables))
+        typer.secho(f"  postgrest privileges   {message}", fg=typer.colors.RED)
+    if exposure.extension_tables:
+        hint = POSTGREST_EXTENSION_HINT.format(tables=", ".join(exposure.extension_tables))
+        typer.secho(f"  NOTE: {hint}", fg=typer.colors.YELLOW)
+
+    if postgis is None or revision is None or not rls.is_clean or not exposure.is_clean:
         raise typer.Exit(code=1)
 
 

@@ -80,6 +80,48 @@ def classify_public_tables(rows: Iterable[tuple[str, bool, bool]]) -> RlsStatus:
     )
 
 
+@dataclass(frozen=True)
+class PostgrestExposure:
+    """Relations in ``public`` on which ``anon`` or ``authenticated`` holds a privilege."""
+
+    app_tables: tuple[str, ...]
+    extension_tables: tuple[str, ...]
+
+    @property
+    def is_clean(self) -> bool:
+        """
+        Whether no Kashroot table is reachable through PostgREST's roles.
+
+        Return:
+            bool: True when only extension-owned relations, or none, are exposed.
+        """
+        return not self.app_tables
+
+
+def classify_postgrest_privileges(rows: Iterable[tuple[str, str, bool]]) -> PostgrestExposure:
+    """
+    Reduce a PostgREST privilege probe to the distinct exposed relations.
+
+    Parameters:
+        rows (Iterable[tuple[str, str, bool]]): ``(relation, role, extension-owned)``
+            triples, as returned by :data:`app.db.consts.POSTGREST_PRIVILEGE_QUERY`.
+
+    Return:
+        PostgrestExposure: Exposed relation names, deduplicated across roles, in
+            first-seen order and split by extension ownership.
+    """
+    app_tables: dict[str, None] = {}
+    extension_tables: dict[str, None] = {}
+
+    for name, _role, extension_owned in rows:
+        (extension_tables if extension_owned else app_tables)[name] = None
+
+    return PostgrestExposure(
+        app_tables=tuple(app_tables),
+        extension_tables=tuple(extension_tables),
+    )
+
+
 def enable_rls_sql(table_name: str) -> str:
     """
     DDL enabling Row-Level Security on one table of the ``public`` schema.

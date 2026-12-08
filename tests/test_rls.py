@@ -12,10 +12,19 @@ top of the unit tests, not a replacement for them.
 
 from __future__ import annotations
 
+import importlib.util
 import unittest
+from pathlib import Path
 
-from app.db.consts import PUBLIC_TABLE_RLS_QUERY
-from app.db.rls import classify_public_tables, enable_rls_sql
+from app.db.consts import POSTGREST_PRIVILEGE_QUERY, PUBLIC_TABLE_RLS_QUERY
+from app.db.rls import classify_postgrest_privileges, classify_public_tables, enable_rls_sql
+
+RESWEEP_MIGRATION = (
+    Path(__file__).resolve().parents[1]
+    / "alembic"
+    / "versions"
+    / "0013_rls_resweep_public_schema.py"
+)
 
 APP_TABLE = "certificate"
 EXTENSION_TABLE = "spatial_ref_sys"
@@ -80,6 +89,52 @@ class EnableRlsSqlTests(unittest.TestCase):
         self.assertNotIn("FORCE", enable_rls_sql(APP_TABLE))
 
 
+class ClassifyPostgrestPrivilegesTests(unittest.TestCase):
+    def test_no_rows_is_clean(self) -> None:
+        exposure = classify_postgrest_privileges([])
+
+        self.assertTrue(exposure.is_clean)
+        self.assertEqual(exposure.extension_tables, ())
+
+    def test_app_table_granted_to_either_role_fails_once(self) -> None:
+        exposure = classify_postgrest_privileges(
+            [(APP_TABLE, "anon", False), (APP_TABLE, "authenticated", False)]
+        )
+
+        self.assertEqual(exposure.app_tables, (APP_TABLE,))
+        self.assertFalse(exposure.is_clean)
+
+    def test_extension_table_is_reported_apart_and_does_not_fail(self) -> None:
+        exposure = classify_postgrest_privileges([(EXTENSION_TABLE, "anon", True)])
+
+        self.assertEqual(exposure.extension_tables, (EXTENSION_TABLE,))
+        self.assertTrue(exposure.is_clean)
+
+
+class ResweepMigrationTests(unittest.TestCase):
+    """Migration 0013 must not reintroduce the 0008 ownership filter or any policy."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        spec = importlib.util.spec_from_file_location("resweep_0013", RESWEEP_MIGRATION)
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+
+    def test_follows_0012(self) -> None:
+        self.assertEqual(self.module.down_revision, "0012_places_usage_daily")
+
+    def test_sweeps_every_relation_without_an_ownership_filter(self) -> None:
+        self.assertNotIn("pg_has_role", self.module.RESWEEP)
+        self.assertIn("insufficient_privilege", self.module.RESWEEP)
+
+    def test_creates_no_policy_and_no_force(self) -> None:
+        sql = self.module.RESWEEP.upper()
+
+        self.assertNotIn("CREATE POLICY", sql)
+        self.assertNotIn("FORCE", sql)
+        self.assertNotIn("GRANT ", sql.replace("REVOKE", ""))
+
+
 class LivePublicSchemaRlsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -96,6 +151,7 @@ class LivePublicSchemaRlsTests(unittest.TestCase):
             )
             with engine.connect() as connection:
                 cls.rows = connection.execute(text(PUBLIC_TABLE_RLS_QUERY)).all()
+                cls.privilege_rows = connection.execute(text(POSTGREST_PRIVILEGE_QUERY)).all()
         except Exception as exc:
             raise unittest.SkipTest(f"no reachable database configured: {exc}") from exc
 
@@ -110,3 +166,11 @@ class LivePublicSchemaRlsTests(unittest.TestCase):
     def test_the_schema_is_not_empty(self) -> None:
         """Guards the check above against passing on a database with no tables."""
         self.assertTrue(self.rows)
+
+    def test_no_public_table_is_granted_to_postgrest_roles(self) -> None:
+        exposure = classify_postgrest_privileges(self.privilege_rows)
+
+        self.assertTrue(
+            exposure.is_clean,
+            f"anon/authenticated hold privileges on {', '.join(exposure.app_tables)}",
+        )
