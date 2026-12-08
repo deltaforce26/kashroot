@@ -58,7 +58,7 @@ export interface RequestOptions {
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, signal } = options;
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { "X-Kashroot-Client": "web" };
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
   let response: Response;

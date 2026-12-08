@@ -2,8 +2,9 @@
 
 No auth, no accounts, no sessions: the kashrut profile travels in the request body on
 every call (POC_PLAN.md B3 — a deliberate shortcut around the still-open PRD §21.4
-user-auth decision). Every handler here only reads; nothing on this router writes to
-the database.
+user-auth decision). Every handler here only reads kashrut data. The one write is the
+best-effort, anonymous ``search_events`` row that ``search_restaurants`` records for
+page 1 (see ``app.services.search_events``).
 
 Layer 1 (kashrut verdict) and Layer 2 (fit score) are computed by the pure functions
 in ``app.match``, via the adapter in ``app.services.matching`` — this module never
@@ -18,7 +19,7 @@ import re
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import Select, exists, func, literal, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -79,6 +80,8 @@ from app.services.matching import (
     fit_preferences_from_profile,
     profile_input_from_request,
 )
+from app.services.search_events import record_search_event
+from app.services.search_events_consts import CLIENT_HEADER, USER_AGENT_HEADER
 from app.storage import MediaStorage
 
 router = APIRouter(prefix="/v1", tags=["public"])
@@ -602,7 +605,7 @@ def list_certifiers(session: Session = Depends(get_session)) -> list[CertifierLi
 
 @router.post("/search", response_model=SearchResponse)
 def search_restaurants(
-    body: SearchRequest, session: Session = Depends(get_session)
+    body: SearchRequest, request: Request, session: Session = Depends(get_session)
 ) -> SearchResponse:
     """Layer 1 verdict + Layer 2 fit score for every open restaurant matching the hard
     filters (POC_PLAN.md B3, B6). Ranked by the Layer 1 verdict first (MATCH, then
@@ -614,6 +617,10 @@ def search_restaurants(
     sort keys (see ``_SEARCH_RESULT_VERDICT_ORDER``). ``body.query`` (Change 3) only
     narrows the candidate set fetched by ``build_search_statement`` before any of this
     ranking runs — it never changes ordering.
+
+    Page 1 additionally logs one anonymous ``search_events`` row (verdict counts over the
+    whole candidate set, coarse device/client class; see ``app.services.search_events``).
+    Logging is best-effort and cannot affect the response.
     """
     profile_input = profile_input_from_request(body.profile)
     fit_preferences = fit_preferences_from_profile(body.profile)
@@ -644,6 +651,18 @@ def search_restaurants(
             item[0].name_he,
         )
     )
+
+    if body.page == 1:
+        record_search_event(
+            session,
+            city=body.city,
+            center=(body.center.lat, body.center.lon) if body.center else None,
+            had_query=body.query is not None,
+            verdicts=(item[2].verdict for item in evaluated),
+            user_agent=request.headers.get(USER_AGENT_HEADER),
+            client_header=request.headers.get(CLIENT_HEADER),
+            now=now,
+        )
 
     total = len(evaluated)
     start = (body.page - 1) * body.page_size
