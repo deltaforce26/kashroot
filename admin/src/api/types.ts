@@ -465,3 +465,44 @@ export const ACCEPTED_PHOTO_TYPES: readonly string[] = [
   "image/webp",
   "application/pdf",
 ];
+
+// ------------------------------------------------------- search insights
+
+/** GET /api/admin/stats/searches (app/api/admin/search_stats.py). */
+export interface CityStat {
+  /** null = searches that could not be attributed to a launch city. */
+  city_slug: string | null;
+  searches: number;
+  avg_match_count: number;
+  zero_match_searches: number;
+  avg_total_results: number;
+}
+
+export interface BreakdownRow {
+  value: string;
+  searches: number;
+}
+
+export interface DayStat {
+  day: string; // ISO date (UTC)
+  searches: number;
+}
+
+export interface SearchStatsOut {
+  date_from: string;
+  date_to: string;
+  total: number;
+  rows: Array<{ city_slug: string | null; device_type: string; searches: number }>;
+  cities: CityStat[];
+  devices: BreakdownRow[];
+  os_families: BreakdownRow[];
+  clients: BreakdownRow[];
+  by_day: DayStat[];
+}
+
+export const SEARCH_RANGE_PRESETS: readonly number[] = [7, 30, 90];
+export const DEFAULT_SEARCH_RANGE_DAYS = 30;
+/** A city whose zero-match share reaches this fraction is flagged as weak coverage. */
+export const WEAK_COVERAGE_ZERO_SHARE = 0.3;
+/** Cities with fewer searches than this are never flagged (sample too small). */
+export const WEAK_COVERAGE_MIN_SEARCHES = 10;

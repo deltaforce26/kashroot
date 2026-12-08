@@ -26,7 +26,7 @@ Module map:
     actions      — resolve-review, resolve-flag, degrade, verify-renewal
     photos       — evidence upload, listing, and review
     restaurants  — the full directory: browse every record, edit or hand-enter one
-    search_stats — read-only searches per city / device type (search_events)
+    search_stats — read-only search insights: per city, device / OS / client, coverage, per day
     certificates — hand-enter a certificate on an existing restaurant; certifier picker
 """
 
