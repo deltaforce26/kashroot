@@ -11,6 +11,7 @@ import { NewCertificate } from "./views/NewCertificate";
 import { Photos } from "./views/Photos";
 import { Restaurants } from "./views/Restaurants";
 import { ReviewQueue } from "./views/ReviewQueue";
+import { SearchInsights } from "./views/SearchInsights";
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(() => getToken() !== null);
@@ -53,6 +54,7 @@ export default function App() {
           <NavLink to="/restaurants">מסעדות</NavLink>
           <NavLink to="/certificates/new">תעודה חדשה</NavLink>
           <NavLink to="/audit">יומן ביקורת</NavLink>
+          <NavLink to="/insights">תובנות חיפוש</NavLink>
         </nav>
         <button type="button" className="logout" onClick={handleLogout}>
           התנתקות
@@ -68,6 +70,7 @@ export default function App() {
           <Route path="/restaurants" element={<Restaurants />} />
           <Route path="/certificates/new" element={<NewCertificate />} />
           <Route path="/audit" element={<AuditLog />} />
+          <Route path="/insights" element={<SearchInsights />} />
           <Route path="*" element={<Navigate to="/review" replace />} />
         </Routes>
       </main>

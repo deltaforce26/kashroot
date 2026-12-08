@@ -1017,3 +1017,102 @@ code {
   direction: ltr;
   unicode-bidi: isolate;
 }
+
+/* ── Search insights ───────────────────────────────────────────────────── */
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-tile);
+}
+
+.kpi-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--sub);
+}
+
+.kpi-value {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-weak td {
+  background: var(--red-soft);
+}
+
+.breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.bar-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bar-list li {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 6rem;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.bar-track {
+  height: 10px;
+  background: var(--hair);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+
+.bar-value {
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.day-chart-svg {
+  width: 100%;
+  height: 160px;
+  background: var(--glass-solid);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-tile);
+}
+
+.day-bar {
+  fill: var(--green);
+}
+
+.day-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--sub);
+}
+
+.day-chart {
+  direction: ltr;
+}

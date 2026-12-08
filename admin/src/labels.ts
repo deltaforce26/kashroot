@@ -130,3 +130,33 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
 export function label<T extends string>(map: Record<T, string>, value: T): string {
   return map[value] ?? value;
 }
+
+export const SEARCH_CITY_LABELS: Record<string, string> = {
+  "tel-aviv": "תל אביב",
+  jerusalem: "ירושלים",
+  "bnei-brak": "בני ברק",
+  haifa: "חיפה",
+  "beer-sheva": "באר שבע",
+};
+
+export const DEVICE_TYPE_LABELS: Record<string, string> = {
+  mobile: "נייד",
+  tablet: "טאבלט",
+  desktop: "מחשב",
+  unknown: "לא ידוע",
+};
+
+export const OS_FAMILY_LABELS: Record<string, string> = {
+  ios: "iOS",
+  android: "אנדרואיד",
+  windows: "Windows",
+  macos: "macOS",
+  linux: "Linux",
+  other: "אחר",
+};
+
+export const CLIENT_LABELS: Record<string, string> = {
+  web: "אתר",
+  app: "אפליקציה",
+  unknown: "לא ידוע",
+};

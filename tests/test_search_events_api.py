@@ -197,6 +197,69 @@ class SearchEventApiTests(unittest.TestCase):
         )
         self.assertEqual(bad.status_code, 422)
 
+    def _add_event(self, city: str | None, match_count: int, total: int, **overrides) -> None:
+        fields = {
+            "searched_at": dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0),
+            "city_slug": city,
+            "city_source": "explicit",
+            "had_query": False,
+            "total_results": total,
+            "match_count": match_count,
+            "unknown_count": total - match_count,
+            "no_match_count": 0,
+            "device_type": "mobile",
+            "os_family": "ios",
+            "client": "web",
+        }
+        self.session.add(SearchEvent(**{**fields, **overrides}))
+
+    def test_admin_stats_insights_aggregates(self) -> None:
+        self._add_event("jerusalem", 4, 10)
+        self._add_event("jerusalem", 0, 0, device_type="desktop", os_family="windows")
+        self._add_event("haifa", 2, 2, client="app")
+        self._add_event(None, 0, 0, device_type="unknown", os_family="other", client="unknown")
+        self._add_event(
+            "jerusalem",
+            1,
+            1,
+            searched_at=dt.datetime.now(dt.UTC) - dt.timedelta(days=2),
+        )
+        self.session.commit()
+        today = dt.datetime.now(dt.UTC).date()
+        params = {"from": (today - dt.timedelta(days=3)).isoformat(), "to": today.isoformat()}
+        data = self.client.get("/api/admin/stats/searches", params=params, headers=ADMIN).json()
+        self.assertEqual(data["total"], 5)
+        self.assertEqual(
+            data["cities"][0],
+            {
+                "city_slug": "jerusalem",
+                "searches": 3,
+                "avg_match_count": 5 / 3,
+                "zero_match_searches": 1,
+                "avg_total_results": 11 / 3,
+            },
+        )
+        self.assertEqual([c["city_slug"] for c in data["cities"]], ["jerusalem", "haifa", None])
+        self.assertEqual(data["cities"][2]["zero_match_searches"], 1)
+        self.assertEqual(data["devices"][0], {"value": "mobile", "searches": 3})
+        self.assertEqual(sum(r["searches"] for r in data["os_families"]), 5)
+        self.assertEqual({r["value"]: r["searches"] for r in data["clients"]}["app"], 1)
+        self.assertEqual(
+            data["by_day"],
+            [
+                {"day": (today - dt.timedelta(days=2)).isoformat(), "searches": 1},
+                {"day": today.isoformat(), "searches": 4},
+            ],
+        )
+
+    def test_admin_stats_empty_range(self) -> None:
+        today = dt.datetime.now(dt.UTC).date().isoformat()
+        params = {"from": today, "to": today}
+        data = self.client.get("/api/admin/stats/searches", params=params, headers=ADMIN).json()
+        self.assertEqual(data["total"], 0)
+        for key in ("rows", "cities", "devices", "os_families", "clients", "by_day"):
+            self.assertEqual(data[key], [])
+
 
 class PurgeCommandTests(unittest.TestCase):
     @pytest.fixture(autouse=True)

@@ -91,3 +91,7 @@ MSG_PURGE_HINT = "nothing deleted — re-run with --apply to commit"
 MAX_STATS_RANGE_DAYS = 366
 ERROR_STATS_RANGE = "'to' must not be before 'from' and the range may not exceed 366 days"
 STATS_RANGE_ERROR_STATUS = 422
+
+POSTGRES_DIALECT = "postgresql"
+AT_TIME_ZONE_OPERATOR = "AT TIME ZONE"
+UTC_TIMEZONE_LITERAL = "'UTC'"
