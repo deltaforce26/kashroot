@@ -25,6 +25,7 @@ from app.ingestion.seed_import_consts import (
     INVALID_COUNTRY_CODE_ERROR,
     INVALID_SOURCE_DATE_ERROR,
     INVALID_TIMEZONE_ERROR,
+    INVALID_US_POSTAL_CODE_ERROR,
     ISRAEL_COUNTRY_CODE,
     ISRAEL_TIMEZONE,
     MISSING_COLUMNS_ERROR,
@@ -38,10 +39,12 @@ from app.ingestion.seed_import_consts import (
     TOO_LONG_ERROR,
     UNKNOWN_CERTIFICATE_SOURCE_ERROR,
     UNKNOWN_COLUMNS_ERROR,
+    US_COUNTRY_CODE,
 )
 from app.models import CertificateSource
 
 _COUNTRY_CODE_PATTERN = re.compile(r"^[A-Z]{2}$")
+_US_ZIP_PATTERN = re.compile(r"^\d{5}(-\d{4})?$")
 
 #: The certificate sources a seed row may declare. Everything else is entered by
 #: moderators or owners through the API, never by the CSV.
@@ -169,6 +172,7 @@ def parse_row_locale(row: dict[str, str]) -> RowLocale:
     Parse ``country_code`` / ``state`` / ``postal_code`` / ``timezone``.
 
     Country and state are upper-cased (``us`` → ``US``). A blank country is Israel.
+    A US postal code must be a 5-digit ZIP or ZIP+4.
 
     Parameters:
         row (dict[str, str]): The CSV row.
@@ -181,6 +185,8 @@ def parse_row_locale(row: dict[str, str]) -> RowLocale:
         raise SeedImportError(INVALID_COUNTRY_CODE_ERROR.format(value=country_code))
     state = _bounded(_cell(row, "state"), "state", STATE_MAX_LENGTH)
     postal_code = _bounded(_cell(row, "postal_code"), "postal_code", POSTAL_CODE_MAX_LENGTH)
+    if country_code == US_COUNTRY_CODE and postal_code and not _US_ZIP_PATTERN.match(postal_code):
+        raise SeedImportError(INVALID_US_POSTAL_CODE_ERROR.format(value=postal_code))
 
     return RowLocale(
         country_code=country_code,
