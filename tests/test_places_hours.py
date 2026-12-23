@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import datetime as dt
 import unittest
+from zoneinfo import ZoneInfo
 
 from app.services.places_hours import (
     day_rows,
     open_state,
     parse_periods,
+    resolve_timezone,
     today_index,
 )
+
+NEW_YORK = ZoneInfo("America/New_York")
+JERUSALEM = ZoneInfo("Asia/Jerusalem")
 
 ISRAEL_TZ = dt.timezone(dt.timedelta(hours=3))  # Israel Summer Time, fixed for tests
 
@@ -176,3 +181,53 @@ class OpenStateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RestaurantTimezoneTests(unittest.TestCase):
+    """Open-now runs in the restaurant's own timezone, not Israel's."""
+
+    #: Mon-Fri 11:00-22:00 local, as Google reports it for a New York restaurant.
+    WEEKDAYS = [period(day, 11, 0, day, 22, 0) for day in range(1, 6)]
+
+    def test_resolve_timezone_loads_iana_names(self) -> None:
+        self.assertEqual(resolve_timezone("America/New_York"), NEW_YORK)
+
+    def test_resolve_timezone_falls_back_to_jerusalem(self) -> None:
+        for name in (None, "", "Not/AZone"):
+            with self.subTest(name=name):
+                self.assertEqual(resolve_timezone(name), JERUSALEM)
+
+    def test_new_york_restaurant_open_at_new_york_noon(self) -> None:
+        now = dt.datetime(2026, 12, 21, 17, 0, tzinfo=dt.UTC)  # Mon 12:00 NY, 19:00 IL
+        state = open_state(parse_periods(self.WEEKDAYS), now, NEW_YORK)
+
+        self.assertTrue(state.open_now)
+        self.assertEqual(state.closes_at, "22:00")
+
+    def test_same_instant_read_as_israel_time_would_differ(self) -> None:
+        now = dt.datetime(2026, 12, 22, 2, 0, tzinfo=dt.UTC)  # Mon 21:00 NY, Tue 04:00 IL
+        periods = parse_periods(self.WEEKDAYS)
+
+        self.assertTrue(open_state(periods, now, NEW_YORK).open_now)
+        self.assertFalse(open_state(periods, now).open_now)
+
+    def test_closed_new_york_restaurant_reopens_in_local_time(self) -> None:
+        now = dt.datetime(2026, 12, 19, 15, 0, tzinfo=dt.UTC)  # Sat 10:00 NY
+        state = open_state(parse_periods(self.WEEKDAYS), now, NEW_YORK)
+
+        self.assertFalse(state.open_now)
+        self.assertEqual(state.opens_at, "11:00")
+
+    def test_today_index_uses_restaurant_timezone(self) -> None:
+        now = dt.datetime(2026, 12, 22, 2, 0, tzinfo=dt.UTC)  # Mon in NY, Tue in IL
+
+        self.assertEqual(today_index(now, NEW_YORK), 1)
+        self.assertEqual(today_index(now), 2)
+
+    def test_dst_switch_is_honoured(self) -> None:
+        summer = dt.datetime(2026, 7, 13, 15, 30, tzinfo=dt.UTC)  # Mon 11:30 EDT
+        winter = dt.datetime(2026, 12, 21, 15, 30, tzinfo=dt.UTC)  # Mon 10:30 EST
+        periods = parse_periods(self.WEEKDAYS)
+
+        self.assertTrue(open_state(periods, summer, NEW_YORK).open_now)
+        self.assertFalse(open_state(periods, winter, NEW_YORK).open_now)

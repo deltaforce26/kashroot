@@ -78,6 +78,7 @@ export const CERTIFICATE_SOURCE_LABELS: Record<CertificateSource, string> = {
   moderator_verified: "אומת בידי מודרטור",
   owner_submitted: "נמסר בידי בעל העסק",
   field_verification: "בדיקת שטח",
+  restaurant_claim: "פרסום של המסעדה",
 };
 
 export const CERTIFICATION_LEVEL_LABELS: Record<CertificationLevel, string> = {

@@ -72,9 +72,11 @@ function CertificateCard({
         <div className="cert-card__title">{t.restaurant.certificate}</div>
         <span>{certifierName}</span>
         <span>{validUntil ? t.restaurant.validUntil(validUntil) : t.restaurant.noExpiry}</span>
-        <span>
-          {t.restaurant.source}: {t.restaurant.sources[evidence.provenance.source]}
-        </span>
+        {evidence.provenance.source !== "restaurant_claim" && (
+          <span>
+            {t.restaurant.source}: {t.restaurant.sources[evidence.provenance.source]}
+          </span>
+        )}
       </div>
     </section>
   );

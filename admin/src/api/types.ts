@@ -33,7 +33,8 @@ export type CertificateSource =
   | "official_list"
   | "moderator_verified"
   | "owner_submitted"
-  | "field_verification";
+  | "field_verification"
+  | "restaurant_claim";
 
 export type CertificateState = "active" | "expired" | "revoked" | "pending";
 
@@ -138,6 +139,7 @@ export const SOURCE_AUTHORITY: Record<CertificateSource, number> = {
   official_list: 3,
   field_verification: 2,
   owner_submitted: 1,
+  restaurant_claim: 1,
 };
 
 // ------------------------------------------------------------- responses

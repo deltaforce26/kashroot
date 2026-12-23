@@ -167,6 +167,7 @@ const he = {
       moderator_verified: "אימות מנהל תוכן",
       owner_submitted: "נמסר ע״י בעל העסק",
       field_verification: "בדיקה בשטח",
+      restaurant_claim: "פרסום של המסעדה עצמה",
     },
     otherCertificates: "תעודות נוספות ברשומה",
     navigateWaze: "ניווט ב־Waze",
@@ -463,7 +464,7 @@ const he = {
     coverageNoteNearby:
       "לא לכל עסק במאגר יש עדיין מיקום ממופה. עסקים בלי מיקום אינם מופיעים בחיפוש לפי מרחק, כך שהרשימה הזו חלקית.",
     coverageNoteEverywhere:
-      "המאגר שלנו עדיין לא מכסה את כל העסקים בארץ. מה שמוצג כאן הוא מה שאימתנו — לא כל מה שקיים.",
+      "המאגר שלנו עדיין לא מכסה את כל העסקים. מה שמוצג כאן הוא מה שאימתנו — לא כל מה שקיים.",
     loadMore: "הצגת עוד",
     // The API matches an exact case-insensitive substring — no fuzzy matching and no
     // Hebrew normalization. The corpus really does contain both פתח תקווה and פתח
@@ -789,6 +790,7 @@ const en: Strings = {
       moderator_verified: "Moderator verification",
       owner_submitted: "Submitted by the owner",
       field_verification: "Field verification",
+      restaurant_claim: "The restaurant's own claim",
     },
     otherCertificates: "Other certificates on this record",
     navigateWaze: "Waze",
@@ -1064,7 +1066,7 @@ const en: Strings = {
     coverageNoteNearby:
       "Not every business in our records has a mapped location yet. Those without one don't appear in a distance search, so this list is partial.",
     coverageNoteEverywhere:
-      "Our records don't cover every business in Israel yet. What you see here is what we have verified — not everything that exists.",
+      "Our records don't cover every business yet. What you see here is what we have verified — not everything that exists.",
     loadMore: "Show more",
     emptyQueryTitle: (query: string) => `No results for “${query}”`,
     emptyQueryBody:

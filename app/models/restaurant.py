@@ -69,6 +69,16 @@ class Restaurant(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     #: ASCII slug of the city, the stable key for city filters/coverage reporting.
     city_slug: Mapped[str | None] = mapped_column(String(120), index=True)
     neighborhood_he: Mapped[str | None] = mapped_column(String(120))
+    #: ISO 3166-1 alpha-2 country code. Every pre-US row is Israel.
+    country_code: Mapped[str] = mapped_column(
+        String(2), nullable=False, server_default="IL", index=True
+    )
+    #: State / province code (``NY``, ``NJ``); null for Israel.
+    state: Mapped[str | None] = mapped_column(String(40), index=True)
+    postal_code: Mapped[str | None] = mapped_column(String(20))
+    #: IANA timezone for open-now maths (``Asia/Jerusalem``, ``America/New_York``).
+    #: Null is read as Asia/Jerusalem by app.services.places_hours.
+    timezone: Mapped[str | None] = mapped_column(String(64))
 
     phone: Mapped[str | None] = mapped_column(String(40))
     website: Mapped[str | None] = mapped_column(Text)

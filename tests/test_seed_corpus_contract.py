@@ -10,6 +10,14 @@ import collections
 import pytest
 
 from app.ingestion.normalize import restaurant_dedupe_key, split_branch_addresses
+from app.ingestion.seed_columns import (
+    parse_certificate_source,
+    parse_claim_source_date,
+    parse_row_english_fields,
+    parse_row_locale,
+    read_header,
+    validate_header,
+)
 from app.ingestion.seed_import import (
     CERTIFIER_SEED,
     DEFAULT_CSV_PATH,
@@ -22,6 +30,7 @@ from app.ingestion.seed_import import (
     _row_source_slugs,
     read_rows,
 )
+from app.models import CertificateSource
 
 pytestmark = pytest.mark.skipif(not DEFAULT_CSV_PATH.exists(), reason="seed corpus not present")
 
@@ -57,8 +66,27 @@ def test_every_diet_and_record_state_maps(rows):
         _parse_record_state(row)
 
 
+def _is_claim(row) -> bool:
+    return parse_certificate_source(row) is CertificateSource.RESTAURANT_CLAIM
+
+
+def test_header_matches_the_importer_schema():
+    validate_header(read_header(DEFAULT_CSV_PATH))
+
+
+def test_every_locale_english_and_certificate_source_cell_parses(rows):
+    for row in rows:
+        parse_row_locale(row)
+        parse_row_english_fields(row)
+        if _is_claim(row):
+            parse_claim_source_date(row, SOURCE_DATE_EARLIEST)
+
+
 def test_every_source_date_label_has_a_conservative_date(rows):
-    labels = {(row.get("source_date") or "").strip() for row in rows}
+    """Official-list rows are dated from their label. A restaurant claim's source_date
+    is the ISO date the claim was read, checked by the test above instead.
+    """
+    labels = {(row.get("source_date") or "").strip() for row in rows if not _is_claim(row)}
     missing = labels - set(SOURCE_DATE_EARLIEST)
     assert not missing, f"no earliest-plausible date mapped for {missing}"
 
@@ -81,6 +109,8 @@ def test_row_dates_agree_with_the_documents_they_cite(rows):
     """
     stats = SeedImportStats()
     for row in rows:
+        if _is_claim(row):
+            continue
         source_slugs = _row_source_slugs(row, stats)
         if not source_slugs:
             # All of this row's cited sources are unregistered (product decision
@@ -107,8 +137,16 @@ def test_dedupe_keys_are_unique_after_branch_split(rows):
     """Two different businesses must never collapse into one restaurant row."""
     keys = collections.Counter()
     for row in rows:
+        locale = parse_row_locale(row)
         for address in split_branch_addresses(row["address_he"]):
-            keys[restaurant_dedupe_key(row["restaurant_name_he"], row["city_he"], address)] += 1
+            key = restaurant_dedupe_key(
+                row["restaurant_name_he"],
+                row["city_he"],
+                address,
+                locale.country_code,
+                locale.state,
+            )
+            keys[key] += 1
     collisions = {key: count for key, count in keys.items() if count > 1}
     assert not collisions, f"dedupe key collisions: {collisions}"
 

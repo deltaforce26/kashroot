@@ -53,7 +53,13 @@ from app.services.places_consts import (
     REQUEST_HEADER_API_KEY,
     REQUEST_HEADER_FIELD_MASK,
 )
-from app.services.places_hours import day_rows, open_state, parse_periods, today_index
+from app.services.places_hours import (
+    day_rows,
+    open_state,
+    parse_periods,
+    resolve_timezone,
+    today_index,
+)
 from app.services.places_usage import details_sku, place_id_from_photo_name, record
 from app.services.places_usage_consts import SKU_PLACE_PHOTO, SKU_TEXT_SEARCH_PRO
 
@@ -247,7 +253,12 @@ class PlacesService:
         self._cache = cache
         self._clock = clock
 
-    def enrichment(self, restaurant_id: uuid.UUID, place_id: str | None) -> PlacesEnrichmentOut:
+    def enrichment(
+        self,
+        restaurant_id: uuid.UUID,
+        place_id: str | None,
+        timezone: str | None = None,
+    ) -> PlacesEnrichmentOut:
         """
         Build the full ``/places`` response for one restaurant.
 
@@ -255,6 +266,8 @@ class PlacesService:
             restaurant_id (uuid.UUID): The restaurant, only used to build each
                 photo's own redirect ``url``.
             place_id (str | None): ``Restaurant.google_place_id``.
+            timezone (str | None): ``Restaurant.timezone``, for "open now"; null
+                means Asia/Jerusalem.
 
         Return:
             PlacesEnrichmentOut: ``place_id_known=False`` with no photos/hours when
@@ -269,7 +282,7 @@ class PlacesService:
             return PlacesEnrichmentOut(place_id_known=True, photos=[], hours=None)
 
         photos = self._build_photos(restaurant_id, details.get("photos") or [])
-        hours = self._build_hours(details)
+        hours = self._build_hours(details, timezone)
 
         return PlacesEnrichmentOut(place_id_known=True, photos=photos, hours=hours)
 
@@ -399,7 +412,9 @@ class PlacesService:
 
         return photos
 
-    def _build_hours(self, details: dict[str, Any]) -> PlaceHoursOut | None:
+    def _build_hours(
+        self, details: dict[str, Any], timezone: str | None = None
+    ) -> PlaceHoursOut | None:
         """
         Convert raw Place Details opening-hours fields into :class:`PlaceHoursOut`.
 
@@ -409,6 +424,8 @@ class PlacesService:
 
         Parameters:
             details (dict[str, Any]): The raw Place Details JSON.
+            timezone (str | None): The restaurant's IANA timezone; null means
+                Asia/Jerusalem.
 
         Return:
             PlaceHoursOut | None: ``None`` when Google returned no hours at all.
@@ -419,7 +436,8 @@ class PlacesService:
 
         periods = parse_periods(raw_hours.get("periods") or [])
         now = self._clock()
-        state = open_state(periods, now)
+        tz = resolve_timezone(timezone)
+        state = open_state(periods, now, tz)
         rows = [
             PlaceHoursDayOut(
                 day=row.day,
@@ -434,7 +452,7 @@ class PlacesService:
             open_now=state.open_now,
             closes_at=state.closes_at,
             opens_at=state.opens_at,
-            today=today_index(now),
+            today=today_index(now, tz),
             days=rows,
             weekday_descriptions=list(raw_hours.get("weekdayDescriptions") or []),
         )
