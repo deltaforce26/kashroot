@@ -199,6 +199,24 @@ def test_same_name_city_address_in_israel_and_us_are_two_records(session, tmp_pa
     assert {r.city_slug for r in restaurants} == {"x", "x-nj-us"}
 
 
+def test_us_zip_without_its_leading_zero_is_refused(session, tmp_path):
+    csv_path = _write(tmp_path, [_us_row(postal_code="7666")])
+
+    with pytest.raises(SeedImportError, match="leading 0"):
+        import_seed(session, csv_path, dry_run=True, actor="pytest")
+
+
+def test_us_zip_plus_four_is_accepted(session, tmp_path):
+    import_seed(
+        session,
+        _write(tmp_path, [_us_row(postal_code="07666-1234")]),
+        dry_run=False,
+        actor="pytest",
+    )
+
+    assert session.scalar(select(Restaurant)).postal_code == "07666-1234"
+
+
 def test_non_israeli_row_without_timezone_is_refused(session, tmp_path):
     csv_path = _write(tmp_path, [_us_row(timezone="")])
 

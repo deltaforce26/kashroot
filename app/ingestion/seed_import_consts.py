@@ -59,6 +59,11 @@ MISSING_TIMEZONE_ERROR = (
     "row in country {country!r} has no timezone; only IL rows default to Asia/Jerusalem"
 )
 TOO_LONG_ERROR = "{column} {value!r} is longer than {limit} characters"
+INVALID_US_POSTAL_CODE_ERROR = (
+    "US postal_code {value!r} is not a 5-digit ZIP or ZIP+4; "
+    "a 4-digit value has usually lost its leading 0 (8701 -> 08701)"
+)
+US_COUNTRY_CODE = "US"
 UNKNOWN_CERTIFICATE_SOURCE_ERROR = (
     "unknown certificate_source {value!r}; expected one of: {allowed}"
 )
