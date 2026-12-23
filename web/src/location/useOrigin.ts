@@ -5,7 +5,7 @@
  * comes from exactly one of four places: the device's real position, an address the
  * user typed, a city the user picked by name, or nowhere at all — in which case the
  * API is asked for every place in the database, paginated, and the header says so
- * ("כל הארץ"). Whichever point is in use (device or address) is sent to the API as
+ * ("כל המקומות"). Whichever point is in use (device or address) is sent to the API as
  * `center`, so distance and the Layer 2 fit score are computed server-side from one
  * source — the client never calculates a distance, which is what keeps list, map and
  * detail agreeing. A city is different in kind: it is a scope, not a place to measure

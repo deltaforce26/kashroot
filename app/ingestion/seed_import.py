@@ -281,6 +281,83 @@ CERTIFIER_SEED: dict[str, dict[str, Any]] = {
         "name_he": 'בד"ץ בית ישראל',
         "name_en": "Badatz Beit Israel",
         "type": CertifierType.BADATZ,
+    },  # Added 2026-12-23 with the first NY/NJ rows (product owner's list). Every name below
+    # is derived from the slug and the hechsher label the source list prints, not from a
+    # name the certifier publishes in this repo, and every type is PRIVATE because the
+    # Israeli CertifierType values (local rabbanut, badatz) don't describe US agencies or
+    # community vaadim. Flagged for a human pass, like the Rabbanut block above.
+    "ou": {
+        "name_he": "OU",
+        "name_en": "OU (Orthodox Union)",
+        "type": CertifierType.PRIVATE,
+    },
+    "ok": {
+        "name_he": "OK",
+        "name_en": "OK Kosher",
+        "type": CertifierType.PRIVATE,
+    },
+    "star_k": {
+        "name_he": "Star-K",
+        "name_en": "Star-K",
+        "type": CertifierType.PRIVATE,
+    },
+    "kcl": {
+        "name_he": "KCL - ועד הכשרות של לייקווד",
+        "name_en": "KCL (Kashrus Council of Lakewood)",
+        "type": CertifierType.PRIVATE,
+    },
+    "vaad_of_queens": {
+        "name_he": "ועד הרבנים של קווינס (VHQ)",
+        "name_en": "Vaad Harabonim of Queens (VHQ)",
+        "type": CertifierType.PRIVATE,
+    },
+    "rcbc": {
+        "name_he": "RCBC - מועצת הרבנים של ברגן קאונטי",
+        "name_en": "RCBC (Rabbinical Council of Bergen County)",
+        "type": CertifierType.PRIVATE,
+    },
+    # The four below, and tarnopol, are the hechsher labels printed on the RKOC (Rockland
+    # kashrus oversight committee) list. RKOC itself is not a hechsher, so it is a source
+    # document, never a certifier.
+    "steinmetz_mishmeres_hakashrus": {
+        "name_he": "הרב י. שטיינמץ - משמרת הכשרות",
+        "name_en": "Rav Y. Steinmetz - Mishmeres Hakashrus",
+        "type": CertifierType.PRIVATE,
+    },
+    "crc_hisachdus": {
+        "name_he": "CRC - התאחדות הרבנים",
+        "name_en": "CRC - Hisachdus Harabonim",
+        "type": CertifierType.PRIVATE,
+    },
+    "minchas_chinuch_tartikov": {
+        "name_he": "מנחת חינוך - טארטיקוב",
+        "name_en": "Minchas Chinuch / Tartikov",
+        "type": CertifierType.PRIVATE,
+    },
+    "tarnopol": {
+        "name_he": "טרנופול",
+        "name_en": "Tarnopol",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_gruber": {
+        "name_he": "הרב גרובר",
+        "name_en": "Rav Gruber",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_ungar": {
+        "name_he": "הרב אונגר",
+        "name_en": "Rav Ungar",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_cs_berger": {
+        "name_he": 'הרב ח"ש ברגר',
+        "name_en": "Rav C.S. Berger",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_teitelbaum_nirbarter": {
+        "name_he": "הרב אהרן טייטלבוים - נירבאטור",
+        "name_en": "Rav Aron Teitelbaum - Nirbarter",
+        "type": CertifierType.PRIVATE,
     },
 }
 
@@ -398,6 +475,54 @@ SOURCE_DOCUMENT_SEED: dict[str, dict[str, Any]] = {
             "checked in under data/archive/sources/ — see the module docstring note above "
             "this entry, a KNOWN GAP in the same sense as misadot_mehadrin."
         ),
+    },  # Added 2026-12-23 with the first NY/NJ rows. Certifiers' own lists, except
+    # ``rkoc_monsey_web_list`` (an oversight committee's list naming several hechsherim,
+    # so no single ``certifier_slug``, like misadot_mehadrin). Dates follow the
+    # earliest-plausible rule: the KCL PDF is the June 2025 edition by its own file name,
+    # RKOC prints its own update date, and the web lists carry none, so their label is
+    # the access date. No raw snapshots are checked in — the CSV is the source of truth.
+    "kcl_establishments_pdf": {
+        "title": "KCL — establishments list (June 2025 PDF)",
+        "kind": SourceDocumentKind.PDF,
+        "certifier_slug": "kcl",
+        "file": "KCL-Establishments-June-2025.pdf",
+        "date_label": "June 2025 (KCL establishments PDF)",
+    },
+    "rkoc_monsey_web_list": {
+        "title": "RKOC — Rockland approved establishments list",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": None,
+        "file": "rkoc_monsey_web_list.html",
+        "date_label": "Updated 2026-11-29 (RKOC list)",
+        "notes": "Oversight committee, not a hechsher: each row names its own certifier.",
+    },
+    "vaad_queens_web_list": {
+        "title": "Vaad Harabonim of Queens — web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "vaad_of_queens",
+        "file": "vaad_queens_web_list.html",
+        "date_label": "Accessed 2026-12-22",
+    },
+    "rcbc_stores_web_list": {
+        "title": "RCBC — stores web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "rcbc",
+        "file": "rcbc_stores_web_list.html",
+        "date_label": "Accessed 2026-12-22",
+    },
+    "star_k_web_list": {
+        "title": "Star-K — retail establishments web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "star_k",
+        "file": "star_k_web_list.html",
+        "date_label": "Accessed 2026-12-22",
+    },
+    "ou_web_list": {
+        "title": "OU — restaurants web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "ou",
+        "file": "ou_web_list.html",
+        "date_label": "Accessed 2026-12-22",
     },
 }
 
@@ -416,6 +541,9 @@ SOURCE_DATE_EARLIEST: dict[str, dt.date] = {
     "Accessed 2026-09-27": dt.date(2026, 9, 27),
     # A bare ISO date (the hand-entered ``user_input`` row) is likewise exact.
     "2026-09-25": dt.date(2026, 9, 25),
+    "June 2025 (KCL establishments PDF)": dt.date(2025, 6, 1),
+    "Updated 2026-11-29 (RKOC list)": dt.date(2026, 11, 29),
+    "Accessed 2026-12-22": dt.date(2026, 12, 22),
 }
 
 RECORD_STATE_MAP: dict[str, RecordState] = {

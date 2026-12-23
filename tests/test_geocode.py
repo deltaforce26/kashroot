@@ -107,9 +107,11 @@ class StubGeocoder:
     def __init__(self, responses: dict[str, dict[str, Any]] | None = None) -> None:
         self.responses = responses or {}
         self.calls: list[str] = []
+        self.countries: list[str] = []
 
-    def geocode(self, query: str) -> dict[str, Any]:
+    def geocode(self, query: str, country_code: str = "IL") -> dict[str, Any]:
         self.calls.append(query)
+        self.countries.append(country_code)
         if query not in self.responses:
             raise AssertionError(f"unexpected geocode call for {query!r}")
         return self.responses[query]
@@ -623,9 +625,9 @@ class MutatingGeocoder(StubGeocoder):
         super().__init__(responses)
         self._side_effect = side_effect
 
-    def geocode(self, query):
+    def geocode(self, query, country_code="IL"):
         self._side_effect()
-        return super().geocode(query)
+        return super().geocode(query, country_code)
 
 
 def test_point_placed_mid_run_is_never_overwritten(session):
