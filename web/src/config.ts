@@ -32,3 +32,10 @@ export const PAGE_SIZE = 20;
  * the user pans to the part of the country they care about.
  */
 export const MAP_DEFAULT_VIEW = { center: { lat: 31.7683, lon: 35.2137 }, zoom: 14 } as const;
+
+/**
+ * Countries Kashroot holds places in (ISO 3166-1 alpha-2). Address lookups and
+ * suggestions are limited to these, so a typed street never resolves somewhere we
+ * could not have a restaurant.
+ */
+export const SERVICE_COUNTRIES = ["IL", "US"] as const;

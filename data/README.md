@@ -23,9 +23,8 @@ and may be left out entirely, but an unknown column name fails the import (a mis
 **US rows:** Israeli rows (no `state`) keep their original dedupe key
 (`name|city|address`) and city slug (`jerusalem`). Any other row's key is prefixed with
 country and state (`us|nj|name|city|address`) and its slug suffixed (`teaneck-nj-us`),
-so the same city name in two states or countries never collides. Before the first real
-US row can import, its certifiers (OU, Star-K, local vaadim…) must be added to
-`CERTIFIER_SEED`.
+so the same city name in two states or countries never collides. A new US certifier
+must be added to `CERTIFIER_SEED` before its rows can import.
 
 ### Columns
 | Column | Meaning |
@@ -60,6 +59,10 @@ These are product decisions about what CSV labels mean; they stand regardless of
 - **"בהידור הכשרות"** is a real badatz → `badatz_behidur_hakashrut` (`badatz_unnamed` retired).
 - Many names/types in `CERTIFIER_SEED` (local councils, private rabbis, `beit_yosef` as
   `PRIVATE`) were inferred from slugs, not published names — worth a human pass.
+- **US certifiers (Dec 2026):** the 14 NY/NJ slugs (`ou`, `ok`, `star_k`, `kcl`,
+  `vaad_of_queens`, `rcbc`, the RKOC-listed hechsherim…) are all typed `PRIVATE`, with
+  names taken from the source lists' labels. **RKOC is an oversight committee, not a
+  hechsher**: it is the source document `rkoc_monsey_web_list`, never a certifier.
 
 ### Known gaps
 - **No certificate-level attributes** (glatt, pas yisrael…) and **no expiry dates**.

@@ -421,7 +421,7 @@ const he = {
     withinKm: (n: number) => `עד ${n} ק״מ`,
     // No pin and no device position: every place in the database, paginated. The
     // header names the scope; the second line explains it where there is room.
-    everywhere: "כל הארץ",
+    everywhere: "כל המקומות",
     searchingEverywhere: "מציגים את כל המקומות במאגר",
     // The header's small line when a whole city is the scope; the city is the place line.
     searchingInCity: "מחפשים בעיר",
@@ -434,7 +434,7 @@ const he = {
     searching: "מחפשים כתובת…",
     results: "כתובות שנמצאו",
     suggestions: "הצעות לכתובת",
-    noResults: "לא מצאנו כתובת כזו בישראל. נסו לנסח אחרת.",
+    noResults: "לא מצאנו כתובת כזו. נסו לנסח אחרת.",
     lookupFailed: "לא הצלחנו לחפש את הכתובת. בדקו את החיבור ונסו שוב.",
   },
 
@@ -482,7 +482,7 @@ const he = {
     nothingHereBody: (place: string | null): string =>
       place === null
         ? "המאגר שלנו עדיין ריק. זה חסר בנתונים שלנו — לא אמירה על שום מקום."
-        : "המאגר עדיין לא מכסה את כל הארץ, ובטווח שנבחר סביב המיקום הזה אין לנו אף עסק. זה חסר בנתונים שלנו — לא אמירה על המקום. אפשר להגדיל את הטווח או לשנות מיקום.",
+        : "המאגר עדיין לא מכסה כל אזור, ובטווח שנבחר סביב המיקום הזה אין לנו אף עסק. זה חסר בנתונים שלנו — לא אמירה על המקום. אפשר להגדיל את הטווח או לשנות מיקום.",
     nothingHereAction: "שינוי מיקום החיפוש",
     noVerifiedTitle: "אין כאן מקום שעומד בפרופיל שלך על סמך ראיה מאומתת",
     noVerifiedBody:
@@ -1028,7 +1028,7 @@ const en: Strings = {
     },
     locating: "Locating…",
     withinKm: (n: number) => `Within ${n} km`,
-    everywhere: "All of Israel",
+    everywhere: "Everywhere",
     searchingEverywhere: "Showing every place in our records",
     searchingInCity: "Searching in",
     privacy: "Your location goes only to our own server. It is never stored or shared.",
@@ -1040,7 +1040,7 @@ const en: Strings = {
     searching: "Looking up that address…",
     results: "Addresses found",
     suggestions: "Address suggestions",
-    noResults: "We couldn't find that address in Israel. Try wording it differently.",
+    noResults: "We couldn't find that address. Try wording it differently.",
     lookupFailed: "We couldn't look that address up. Check your connection and try again.",
   },
 
@@ -1077,7 +1077,7 @@ const en: Strings = {
     nothingHereBody: (place: string | null): string =>
       place === null
         ? "Our records are still empty. That is a gap in our data — not a statement about any place."
-        : "Our corpus does not cover the whole country yet, and within the chosen radius of this location we have no business at all. That is a gap in our data — not a statement about the place. Widen the radius or change the location.",
+        : "Our corpus does not cover every area yet, and within the chosen radius of this location we have no business at all. That is a gap in our data — not a statement about the place. Widen the radius or change the location.",
     nothingHereAction: "Change where we search from",
     noVerifiedTitle: "Nothing here meets your profile on verified evidence",
     noVerifiedBody:
