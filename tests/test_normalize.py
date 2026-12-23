@@ -75,3 +75,34 @@ def test_parse_csv_bool():
     assert parse_csv_bool("FALSE") is False
     assert parse_csv_bool("") is False
     assert parse_csv_bool(None) is False
+
+
+def test_israeli_keys_and_slugs_are_unchanged_by_the_locale_arguments():
+    legacy = restaurant_dedupe_key("פיצה", "ירושלים", "רשבי 15")
+    assert restaurant_dedupe_key("פיצה", "ירושלים", "רשבי 15", "IL", None) == legacy
+    assert restaurant_dedupe_key("פיצה", "ירושלים", "רשבי 15", "il", "") == legacy
+    assert slugify_city("Jerusalem", "ירושלים", "IL", None) == "jerusalem"
+
+
+def test_us_keys_and_slugs_carry_state_and_country():
+    key = restaurant_dedupe_key("Kosher Deli", "Brooklyn", "1 Main St", "US", "NY")
+    assert key == "us|ny|kosher deli|brooklyn|1 main st"
+    assert slugify_city("Brooklyn", "Brooklyn", "US", "NY") == "brooklyn-ny-us"
+    assert slugify_city("Elsewhere", None, "GB", None) == "elsewhere-gb"
+
+
+def test_one_city_name_in_two_states_or_countries_gets_distinct_keys():
+    nj = restaurant_dedupe_key("Deli", "Springfield", "1 Main", "US", "NJ")
+    ny = restaurant_dedupe_key("Deli", "Springfield", "1 Main", "US", "NY")
+    il = restaurant_dedupe_key("Deli", "Springfield", "1 Main")
+    assert len({nj, ny, il}) == 3
+    assert (
+        len(
+            {
+                slugify_city("Springfield", None, "US", "NJ"),
+                slugify_city("Springfield", None, "US", "NY"),
+                slugify_city("Springfield", None),
+            }
+        )
+        == 3
+    )

@@ -178,6 +178,16 @@ class PlacesServiceTests(unittest.TestCase):
         self.assertIsNotNone(result.hours)
         self.assertEqual(result.hours.today, 0)
 
+    def test_hours_today_follows_the_restaurants_timezone(self) -> None:
+        late_sunday_in_new_york = dt.datetime(2026, 9, 28, 2, 0, tzinfo=dt.UTC)
+        service = self._service(client=FakeClient(), clock=lambda: late_sunday_in_new_york)
+
+        new_york = service.enrichment(uuid.uuid4(), "place123", "America/New_York")
+        israel = service.enrichment(uuid.uuid4(), "place123", None)
+
+        self.assertEqual(new_york.hours.today, 0)
+        self.assertEqual(israel.hours.today, 1)
+
     def test_photos_capped_at_max_photos(self) -> None:
         client = FakeClient(details=place_details_response(photo_count=MAX_PHOTOS + 5))
         service = self._service(client=client)

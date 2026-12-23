@@ -59,7 +59,8 @@ export type CertificateSource =
   | "official_list"
   | "moderator_verified"
   | "owner_submitted"
-  | "field_verification";
+  | "field_verification"
+  | "restaurant_claim";
 
 export type DietType = "meat" | "dairy" | "pareve" | "fish" | "mixed" | "dairy_pareve";
 

@@ -14,6 +14,12 @@ What this pipeline does and does *not* establish (see data/README.md):
   guessing.
 * Rows flagged ``needs_review`` (ambiguous poster layout) land as PENDING certificates
   so they never serve a MATCH before a moderator has seen them.
+* Rows with ``certificate_source = restaurant_claim`` (a restaurant's own website
+  claim, used for US listings) land with source RESTAURANT_CLAIM. They stay ACTIVE
+  (PENDING under ``needs_review``), keep the claim's ``source_url`` / ``source_date`` on
+  the certificate for traceability, and never get a ``verified_at``, ``valid_from`` or
+  source document — a restaurant's claim is not a list verification. The locale and
+  English columns are parsed by ``app.ingestion.seed_columns``.
 
 The pipeline is idempotent: restaurants upsert on ``dedupe_key``, certificates on
 ``import_key``. Re-running after a corpus rebuild produces updates, not duplicates.
@@ -48,6 +54,15 @@ from app.ingestion.normalize import (
     split_branch_addresses,
 )
 from app.ingestion.places_resolve_consts import BUSINESS_PLACE_SOURCE_SEED_CSV
+from app.ingestion.seed_columns import (
+    RowClaim,
+    parse_row_claim,
+    parse_row_english_fields,
+    parse_row_locale,
+    read_header,
+    validate_header,
+)
+from app.ingestion.seed_errors import SeedImportError
 from app.ingestion.seed_import_consts import (
     CSV_ENCODING,
     EMPTY_NAME_PLACEHOLDER,
@@ -409,10 +424,6 @@ RECORD_STATE_MAP: dict[str, RecordState] = {
 }
 
 
-class SeedImportError(RuntimeError):
-    """Raised on data the pipeline refuses to guess about."""
-
-
 @dataclass
 class SeedImportStats:
     rows_read: int = 0
@@ -733,6 +744,7 @@ def _run_import(
     actor: str,
     prune: bool,
 ) -> None:
+    validate_header(read_header(csv_path))
     rows = list(read_rows(csv_path))
     stats.rows_read = len(rows)
 
@@ -831,15 +843,29 @@ def _import_row(
             f"{len(addresses)} branches — a place id can't belong to several branches"
         )
 
+    locale = parse_row_locale(row)
+    english = parse_row_english_fields(row)
+    if "address_en" in english and len(addresses) > 1:
+        raise SeedImportError(
+            f"address_en set on a row that splits into {len(addresses)} branches — "
+            "one English address can't belong to several branches"
+        )
+    claim = parse_row_claim(row, SOURCE_DATE_EARLIEST)
+
     for address in addresses:
-        dedupe_key = restaurant_dedupe_key(name_he, city_he, address)
+        dedupe_key = restaurant_dedupe_key(
+            name_he, city_he, address, locale.country_code, locale.state
+        )
         csv_dedupe_keys.add(dedupe_key)
         values: dict[str, Any] = {
             "name_he": name_he,
             "address_he": address,
             "city_he": city_he,
             "city_en": city_en,
-            "city_slug": slugify_city(city_en, city_he),
+            "city_slug": slugify_city(city_en, city_he, locale.country_code, locale.state),
+            "country_code": locale.country_code,
+            "state": locale.state,
+            "timezone": locale.timezone,
             "phone": normalize_phone(row.get("phone")),
             "business_type_he": normalize_text(row.get("business_type_he")),
             "diet_type": _parse_diet(row),
@@ -848,7 +874,10 @@ def _import_row(
             "corroboration_count": corroboration,
             "branch_label": address if len(addresses) > 1 else None,
             "notes": normalize_text(row.get("notes")),
+            **english,
         }
+        if locale.postal_code is not None:
+            values["postal_code"] = locale.postal_code
 
         restaurant = restaurants.get(dedupe_key)
         if place_id is not None:
@@ -901,6 +930,7 @@ def _import_row(
                 row,
                 needs_review or record_state is RecordState.UNKNOWN_PENDING_VERIFICATION,
                 corroboration,
+                claim,
                 certificates,
                 run_id,
                 stats,
@@ -916,6 +946,7 @@ def _import_certificate(
     row: dict[str, str],
     provisional: bool,
     corroboration: int,
+    claim: RowClaim | None,
     certificates: dict[str, Certificate],
     run_id: Any,
     stats: SeedImportStats,
@@ -923,6 +954,8 @@ def _import_certificate(
 ) -> None:
     import_key = f"seed:{restaurant.dedupe_key}:{certifier.slug}"
     csv_import_keys.add(import_key)
+    if claim is not None:
+        document = None
     list_date = document.source_date if document else None
     verified_at = dt.datetime.combine(list_date, dt.time.min, tzinfo=dt.UTC) if list_date else None
 
@@ -936,8 +969,10 @@ def _import_certificate(
         "valid_from": list_date,
         "valid_until": None,  # no validity window in these sources — freshness governs
         "state": CertificateState.PENDING if provisional else CertificateState.ACTIVE,
-        "source": CertificateSource.OFFICIAL_LIST,
+        "source": CertificateSource.RESTAURANT_CLAIM if claim else CertificateSource.OFFICIAL_LIST,
         "source_document_id": document.id if document else None,
+        "source_url": claim.source_url if claim else None,
+        "source_date": claim.source_date if claim else None,
         "verified_by_label": f"pipeline:{PIPELINE}@{PIPELINE_VERSION}",
         "verified_at": verified_at,
         "corroboration_count": corroboration,

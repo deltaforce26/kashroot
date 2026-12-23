@@ -81,6 +81,9 @@ class CertificateSource(StrEnum):
     MODERATOR_VERIFIED = "moderator_verified"
     OWNER_SUBMITTED = "owner_submitted"
     FIELD_VERIFICATION = "field_verification"
+    #: The restaurant's own published claim (its website), not a certifier's list.
+    #: Self-reported, so it ranks lowest in SOURCE_AUTHORITY.
+    RESTAURANT_CLAIM = "restaurant_claim"
 
 
 #: Higher = more authoritative. Feeds the internal confidence score
@@ -92,6 +95,7 @@ SOURCE_AUTHORITY: dict[CertificateSource, int] = {
     CertificateSource.OFFICIAL_LIST: 3,
     CertificateSource.FIELD_VERIFICATION: 2,
     CertificateSource.OWNER_SUBMITTED: 1,
+    CertificateSource.RESTAURANT_CLAIM: 1,
 }
 
 
@@ -217,7 +221,8 @@ class AuditAction(StrEnum):
 
 
 #: Every PG enum type name created by migrations, in creation order (0001 creates all
-#: but the last; evidence_photo_status is added by 0004). Keep in sync with
+#: but the last; evidence_photo_status is added by 0004; 0014 adds the
+#: ``restaurant_claim`` value to certificate_source). Keep in sync with
 #: ``alembic/versions/``.
 ENUM_TYPES: dict[str, type[StrEnum]] = {
     "diet_type": DietType,

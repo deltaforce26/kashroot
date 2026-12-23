@@ -30,10 +30,12 @@ class FakePlacesService:
         )
         self._photo_uri = photo_uri
         self.enrichment_calls: list[tuple] = []
+        self.timezones: list[str | None] = []
         self.photo_calls: list[tuple] = []
 
-    def enrichment(self, restaurant_id, place_id):
+    def enrichment(self, restaurant_id, place_id, timezone=None):
         self.enrichment_calls.append((restaurant_id, place_id))
+        self.timezones.append(timezone)
         return self._enrichment
 
     def photo_redirect_uri(self, place_id, index, width_px):
@@ -81,6 +83,22 @@ def make_restaurant(session, **overrides) -> Restaurant:
 
 
 # --------------------------------------------------------------------- /places
+
+
+def test_places_passes_the_restaurants_timezone(client, session, fake_places_service) -> None:
+    restaurant = make_restaurant(
+        session,
+        google_place_id="place-ny",
+        country_code="US",
+        state="NY",
+        timezone="America/New_York",
+    )
+    session.commit()
+
+    response = client.get(f"/v1/restaurants/{restaurant.id}/places")
+
+    assert response.status_code == 200
+    assert fake_places_service.timezones == ["America/New_York"]
 
 
 def test_places_404_for_unknown_restaurant(client) -> None:
