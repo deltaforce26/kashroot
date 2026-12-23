@@ -10,6 +10,11 @@ all the network work; this stays exhaustively unit-tested in isolation
 A single period with an ``open`` of day 0 at 00:00 and no ``close`` key is Google's
 documented shape for "always open" (24/7) — every function here treats that as a
 sentinel, not as a period closing at midnight.
+
+Google's periods are in the place's own local time, so "now" is converted to the
+restaurant's IANA timezone (``Restaurant.timezone``) before it is compared with them.
+A null or unknown timezone falls back to Asia/Jerusalem, the timezone of every row
+that predates the column.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.core.consts import ISRAEL_TZ
 from app.services.places_consts import DAYS_PER_WEEK, HOURS_PER_DAY, MINUTES_PER_HOUR
@@ -60,7 +66,7 @@ class DayRow:
 
 @dataclass(frozen=True)
 class OpenState:
-    """ "Right now" derived from the periods, in the viewer's Israel-local instant."""
+    """ "Right now" derived from the periods, in the restaurant's local time."""
 
     open_now: bool
     closes_at: str | None
@@ -188,57 +194,79 @@ def day_rows(periods: list[Period]) -> list[DayRow]:
     return rows
 
 
-def today_index(now: dt.datetime) -> int:
+def resolve_timezone(name: str | None) -> ZoneInfo:
     """
-    Resolve the Sunday-first day index (0=Sunday..6=Saturday) for an instant, in
-    Israel local time.
+    Load a restaurant's IANA timezone, falling back to Asia/Jerusalem.
+
+    The seed importer validates timezones, so the fallback only covers rows that
+    predate the column (null) or a value written by hand that ``zoneinfo`` can't load.
+
+    Parameters:
+        name (str | None): ``Restaurant.timezone``.
+
+    Return:
+        ZoneInfo: The timezone to evaluate opening hours in.
+    """
+    if not name:
+        return ISRAEL_TZ
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ISRAEL_TZ
+
+
+def today_index(now: dt.datetime, tz: ZoneInfo = ISRAEL_TZ) -> int:
+    """
+    Resolve the Sunday-first day index (0=Sunday..6=Saturday) for an instant, in the
+    restaurant's local time.
 
     Parameters:
         now (dt.datetime): The instant to resolve. Naive input is treated as UTC;
-            aware input is converted to Israel local time regardless of its own
-            timezone.
+            aware input is converted to ``tz`` regardless of its own timezone.
+        tz (ZoneInfo): The restaurant's timezone (default Asia/Jerusalem).
 
     Return:
         int: The Sunday-first day index.
     """
-    israel_now = _to_israel(now)
-    python_weekday = israel_now.weekday()  # Monday=0 .. Sunday=6
+    local_now = _to_local(now, tz)
+    python_weekday = local_now.weekday()
 
     return (python_weekday + 1) % DAYS_PER_WEEK
 
 
-def _to_israel(now: dt.datetime) -> dt.datetime:
+def _to_local(now: dt.datetime, tz: ZoneInfo) -> dt.datetime:
     """
-    Normalize an instant to Israel local time.
+    Normalize an instant to the restaurant's local time.
 
     Parameters:
         now (dt.datetime): Naive (treated as UTC) or aware.
+        tz (ZoneInfo): The restaurant's timezone.
 
     Return:
-        dt.datetime: The equivalent Israel-local, aware datetime.
+        dt.datetime: The equivalent local, aware datetime.
     """
     aware = now if now.tzinfo is not None else now.replace(tzinfo=dt.UTC)
 
-    return aware.astimezone(ISRAEL_TZ)
+    return aware.astimezone(tz)
 
 
-def _minute_of_week(now_israel: dt.datetime) -> int:
+def _minute_of_week(local_now: dt.datetime) -> int:
     """
-    Convert an Israel-local instant to its Sunday-first minute-of-week.
+    Convert a local instant to its Sunday-first minute-of-week.
 
     Parameters:
-        now_israel (dt.datetime): An Israel-local, aware datetime.
+        local_now (dt.datetime): A restaurant-local, aware datetime.
 
     Return:
-        int: Minutes since Sunday 00:00 Israel time, in ``[0, MINUTES_PER_WEEK)``.
+        int: Minutes since Sunday 00:00 local time, in ``[0, MINUTES_PER_WEEK)``.
     """
-    python_weekday = now_israel.weekday()
+    python_weekday = local_now.weekday()
     day = (python_weekday + 1) % DAYS_PER_WEEK
 
-    return day * MINUTES_PER_DAY + now_israel.hour * MINUTES_PER_HOUR + now_israel.minute
+    return day * MINUTES_PER_DAY + local_now.hour * MINUTES_PER_HOUR + local_now.minute
 
 
-def open_state(periods: list[Period], now: dt.datetime) -> OpenState:
+def open_state(periods: list[Period], now: dt.datetime, tz: ZoneInfo = ISRAEL_TZ) -> OpenState:
     """
     Derive "open now / closes at / opens at" for one instant.
 
@@ -251,6 +279,8 @@ def open_state(periods: list[Period], now: dt.datetime) -> OpenState:
         periods (list[Period]): The parsed periods, as from :func:`parse_periods`.
             An empty list means "closed every day".
         now (dt.datetime): The instant to evaluate. Naive input is treated as UTC.
+        tz (ZoneInfo): The restaurant's timezone, the one Google's periods are in
+            (default Asia/Jerusalem).
 
     Return:
         OpenState: ``open_now`` plus, mutually exclusively, ``closes_at`` (when
@@ -258,7 +288,7 @@ def open_state(periods: list[Period], now: dt.datetime) -> OpenState:
             Both are ``None`` for a 24/7 place, and ``opens_at`` is ``None`` when
             there is no period to reopen at all.
     """
-    minute_now = _minute_of_week(_to_israel(now))
+    minute_now = _minute_of_week(_to_local(now, tz))
 
     for period in periods:
         if period.close_minute_of_week is None:

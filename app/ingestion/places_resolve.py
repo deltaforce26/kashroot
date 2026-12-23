@@ -240,7 +240,7 @@ def _run_resolve(
             continue
 
         query_text = build_text_query(restaurant.name_he, restaurant.address_he, restaurant.city_he)
-        body = build_search_text_body(query_text, origin[0], origin[1])
+        body = build_search_text_body(query_text, origin[0], origin[1], restaurant.country_code)
 
         if searcher is None:
             raise PlacesResolveError(

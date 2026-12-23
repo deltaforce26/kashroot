@@ -188,7 +188,10 @@ def test_certificates_carry_no_attributes_and_no_expiry(session, imported):
     assert all(c.attributes == {} for c in certs)
     assert all(c.valid_until is None for c in certs)
     assert all(c.level is CertificationLevel.UNKNOWN for c in certs)
-    assert all(c.source is CertificateSource.OFFICIAL_LIST for c in certs)
+    allowed = {CertificateSource.OFFICIAL_LIST, CertificateSource.RESTAURANT_CLAIM}
+    assert all(c.source in allowed for c in certs)
+    claims = [c for c in certs if c.source is CertificateSource.RESTAURANT_CLAIM]
+    assert all(c.source_document_id is None and c.verified_at is None for c in claims)
 
     with_known_source = [c for c in certs if c.source_document_id is not None]
     without_known_source = [c for c in certs if c.source_document_id is None]

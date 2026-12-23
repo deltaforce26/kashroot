@@ -107,9 +107,11 @@ class StubGeocoder:
     def __init__(self, responses: dict[str, dict[str, Any]] | None = None) -> None:
         self.responses = responses or {}
         self.calls: list[str] = []
+        self.countries: list[str] = []
 
-    def geocode(self, query: str) -> dict[str, Any]:
+    def geocode(self, query: str, country_code: str = "IL") -> dict[str, Any]:
         self.calls.append(query)
+        self.countries.append(country_code)
         if query not in self.responses:
             raise AssertionError(f"unexpected geocode call for {query!r}")
         return self.responses[query]
@@ -623,9 +625,9 @@ class MutatingGeocoder(StubGeocoder):
         super().__init__(responses)
         self._side_effect = side_effect
 
-    def geocode(self, query):
+    def geocode(self, query, country_code="IL"):
         self._side_effect()
-        return super().geocode(query)
+        return super().geocode(query, country_code)
 
 
 def test_point_placed_mid_run_is_never_overwritten(session):
@@ -749,7 +751,7 @@ def test_shared_query_between_branches_costs_one_api_call(session):
 # --------------------------------------------------------------------------------------
 
 
-def test_migration_chain_heads_at_0013():
+def test_migration_chain_heads_at_0014():
     from pathlib import Path
 
     from alembic.config import Config
@@ -757,7 +759,8 @@ def test_migration_chain_heads_at_0013():
 
     root = Path(__file__).resolve().parents[1]
     script = ScriptDirectory.from_config(Config(str(root / "alembic.ini")))
-    assert script.get_heads() == ["0013_search_events"]
+    assert script.get_heads() == ["0014_restaurant_locale"]
+    assert script.get_revision("0014_restaurant_locale").down_revision == "0013_search_events"
     assert script.get_revision("0013_search_events").down_revision == "0012_places_usage_daily"
     assert (
         script.get_revision("0012_places_usage_daily").down_revision

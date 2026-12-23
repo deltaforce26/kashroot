@@ -16,6 +16,16 @@
 
 Encoding: UTF-8 with BOM (Excel-compatible). ~657 rows, 27 certifier slugs.
 
+The importer checks the header: every column below `notes` in the table is optional
+and may be left out entirely, but an unknown column name fails the import (a misspelt
+`contry_code` would otherwise silently default every row to Israel).
+
+**US rows:** Israeli rows (no `state`) keep their original dedupe key
+(`name|city|address`) and city slug (`jerusalem`). Any other row's key is prefixed with
+country and state (`us|nj|name|city|address`) and its slug suffixed (`teaneck-nj-us`),
+so the same city name in two states or countries never collides. A new US certifier
+must be added to `CERTIFIER_SEED` before its rows can import.
+
 ### Columns
 | Column | Meaning |
 |---|---|
@@ -30,8 +40,14 @@ Encoding: UTF-8 with BOM (Excel-compatible). ~657 rows, 27 certifier slugs.
 | `record_state` | `LIST_VERIFIED` or `UNKNOWN_PENDING_VERIFICATION` |
 | `needs_review` | TRUE where city/phone/address/certifier is uncertain — verify before serving |
 | `dedupe_hash_sha256` | Not read by the importer (dedupe keys are derived at import by `restaurant_dedupe_key`) |
-| `source_url` | Not read by the importer |
+| `source_url` | Read only for `restaurant_claim` rows: stored on the certificate (internal, never shown) as where the claim was read |
 | `opening_hours_he` | Not read by the importer |
+| `country_code` | Optional ISO country code; blank means `IL`. Changing it gives the row a new dedupe key |
+| `state` | Optional state code (`NY`, `NJ`); blank for Israel. Part of the dedupe key and city slug |
+| `postal_code` | Optional. Blank never clears a stored value |
+| `timezone` | Optional IANA timezone for open-now; blank means `Asia/Jerusalem` for `IL` and is refused for any other country |
+| `restaurant_name_en` / `address_en` / `website` | Optional, stored on the restaurant. Blank never clears a stored value. US rows repeat the English name in `restaurant_name_he` |
+| `certificate_source` | `official_list` (default when blank) or `restaurant_claim` — the restaurant's own published claim. A claim stays ACTIVE (PENDING under `needs_review`), keeps `source_url` and `source_date` (ISO `YYYY-MM-DD`, when the claim was read) on the certificate, and never gets a `verified_at` or source document |
 | `google_business_place_id` | Optional Google Place ID of the business. When present, `seed-import` stores it (`business_place_source = seed_csv`) and `places-resolve` never re-searches it, `--force` included. Blank leaves any id a previous `places-resolve` found untouched. Restaurants in one building may share an id |
 
 ### Certifier identity decisions
@@ -43,6 +59,10 @@ These are product decisions about what CSV labels mean; they stand regardless of
 - **"בהידור הכשרות"** is a real badatz → `badatz_behidur_hakashrut` (`badatz_unnamed` retired).
 - Many names/types in `CERTIFIER_SEED` (local councils, private rabbis, `beit_yosef` as
   `PRIVATE`) were inferred from slugs, not published names — worth a human pass.
+- **US certifiers (Dec 2026):** the 14 NY/NJ slugs (`ou`, `ok`, `star_k`, `kcl`,
+  `vaad_of_queens`, `rcbc`, the RKOC-listed hechsherim…) are all typed `PRIVATE`, with
+  names taken from the source lists' labels. **RKOC is an oversight committee, not a
+  hechsher**: it is the source document `rkoc_monsey_web_list`, never a certifier.
 
 ### Known gaps
 - **No certificate-level attributes** (glatt, pas yisrael…) and **no expiry dates**.

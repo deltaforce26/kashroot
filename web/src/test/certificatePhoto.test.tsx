@@ -23,7 +23,7 @@ import {
   mockUploadCertificatePhoto,
   resetMockSubmissions,
 } from "../api/mock/server";
-import { CERTIFIERS } from "../api/mock/fixtures";
+import { CERTIFIERS, RESTAURANTS } from "../api/mock/fixtures";
 import type { ProfileRequest } from "../api/types";
 import { CertificatePhotoSlot } from "../components/CertificatePhotoSlot";
 import { ReportSheet } from "../components/ReportSheet";
@@ -532,6 +532,26 @@ describe("restaurant page", () => {
 
     await user.click(within(card).getByRole("button", { name: report.button }));
     expect(await screen.findByRole("dialog", { name: report.title })).toBeInTheDocument();
+  });
+
+  it("names the published list as the source", async () => {
+    const { card } = await open("/r/r-katzefet");
+    expect(
+      within(card).getByText(`${he.restaurant.source}: ${he.restaurant.sources.official_list}`),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no source line for a restaurant's own claim, so it never reads as a list", async () => {
+    const cert = RESTAURANTS.find((r) => r.id === "r-katzefet")!.certificates[0]!;
+    const original = cert.source;
+    cert.source = "restaurant_claim";
+    try {
+      const { card } = await open("/r/r-katzefet");
+      expect(within(card).queryByText(new RegExp(`^${he.restaurant.source}:`))).toBeNull();
+      expect(within(card).queryByText(he.restaurant.sources.official_list, { exact: false })).toBeNull();
+    } finally {
+      cert.source = original;
+    }
   });
 
   it("without one, upload in the card and the report at the foot of the page", async () => {

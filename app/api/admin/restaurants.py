@@ -295,6 +295,8 @@ def _rekeyed(session: Session, restaurant: Restaurant, values: dict[str, Any]) -
         values.get("name_he", restaurant.name_he),
         values.get("city_he", restaurant.city_he),
         values.get("address_he", restaurant.address_he),
+        restaurant.country_code,
+        restaurant.state,
     )
     if new_key == restaurant.dedupe_key:
         return {}

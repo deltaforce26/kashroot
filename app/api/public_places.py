@@ -41,6 +41,9 @@ def _get_place_id_or_404(session: Session, restaurant_id: uuid.UUID) -> str | No
     Resolve the place id to enrich from, 404 when the restaurant itself does not
     exist.
 
+    Used by the photo redirect, which needs no timezone; the ``/places`` endpoint
+    uses :func:`_get_place_and_timezone_or_404`.
+
     Prefers ``Restaurant.google_business_place_id`` (resolved by
     ``app.ingestion.places_resolve`` from Places Text Search, so it names the
     business itself) and falls back to ``google_place_id`` (the legacy Geocoding
@@ -67,6 +70,34 @@ def _get_place_id_or_404(session: Session, restaurant_id: uuid.UUID) -> str | No
     return business_place_id or address_place_id
 
 
+def _get_place_and_timezone_or_404(
+    session: Session, restaurant_id: uuid.UUID
+) -> tuple[str | None, str | None]:
+    """
+    Resolve the place id (as :func:`_get_place_id_or_404`) and the restaurant's
+    timezone, 404 when the restaurant itself does not exist.
+
+    Parameters:
+        session (Session): The open session.
+        restaurant_id (uuid.UUID): The restaurant's primary key.
+
+    Return:
+        tuple[str | None, str | None]: The place id and ``Restaurant.timezone``.
+    """
+    row = session.execute(
+        select(
+            Restaurant.google_business_place_id,
+            Restaurant.google_place_id,
+            Restaurant.timezone,
+        ).where(Restaurant.id == restaurant_id)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=ERROR_RESTAURANT_NOT_FOUND)
+    business_place_id, address_place_id, timezone = row
+
+    return business_place_id or address_place_id, timezone
+
+
 @router.get("/restaurants/{restaurant_id}/places", response_model=PlacesEnrichmentOut)
 def get_restaurant_places(
     restaurant_id: uuid.UUID,
@@ -83,10 +114,10 @@ def get_restaurant_places(
     network failure, still returns 200 with a degraded body
     (``place_id_known=False`` or ``photos=[]``/``hours=null``).
     """
-    place_id = _get_place_id_or_404(session, restaurant_id)
+    place_id, timezone = _get_place_and_timezone_or_404(session, restaurant_id)
     response.headers["Cache-Control"] = PLACES_RESPONSE_CACHE_CONTROL
 
-    return places_service.enrichment(restaurant_id, place_id)
+    return places_service.enrichment(restaurant_id, place_id, timezone)
 
 
 @router.get("/restaurants/{restaurant_id}/photos/{index}")

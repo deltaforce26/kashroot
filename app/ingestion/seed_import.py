@@ -14,6 +14,12 @@ What this pipeline does and does *not* establish (see data/README.md):
   guessing.
 * Rows flagged ``needs_review`` (ambiguous poster layout) land as PENDING certificates
   so they never serve a MATCH before a moderator has seen them.
+* Rows with ``certificate_source = restaurant_claim`` (a restaurant's own website
+  claim, used for US listings) land with source RESTAURANT_CLAIM. They stay ACTIVE
+  (PENDING under ``needs_review``), keep the claim's ``source_url`` / ``source_date`` on
+  the certificate for traceability, and never get a ``verified_at``, ``valid_from`` or
+  source document — a restaurant's claim is not a list verification. The locale and
+  English columns are parsed by ``app.ingestion.seed_columns``.
 
 The pipeline is idempotent: restaurants upsert on ``dedupe_key``, certificates on
 ``import_key``. Re-running after a corpus rebuild produces updates, not duplicates.
@@ -48,6 +54,15 @@ from app.ingestion.normalize import (
     split_branch_addresses,
 )
 from app.ingestion.places_resolve_consts import BUSINESS_PLACE_SOURCE_SEED_CSV
+from app.ingestion.seed_columns import (
+    RowClaim,
+    parse_row_claim,
+    parse_row_english_fields,
+    parse_row_locale,
+    read_header,
+    validate_header,
+)
+from app.ingestion.seed_errors import SeedImportError
 from app.ingestion.seed_import_consts import (
     CSV_ENCODING,
     EMPTY_NAME_PLACEHOLDER,
@@ -266,6 +281,83 @@ CERTIFIER_SEED: dict[str, dict[str, Any]] = {
         "name_he": 'בד"ץ בית ישראל',
         "name_en": "Badatz Beit Israel",
         "type": CertifierType.BADATZ,
+    },  # Added 2026-12-23 with the first NY/NJ rows (product owner's list). Every name below
+    # is derived from the slug and the hechsher label the source list prints, not from a
+    # name the certifier publishes in this repo, and every type is PRIVATE because the
+    # Israeli CertifierType values (local rabbanut, badatz) don't describe US agencies or
+    # community vaadim. Flagged for a human pass, like the Rabbanut block above.
+    "ou": {
+        "name_he": "OU",
+        "name_en": "OU (Orthodox Union)",
+        "type": CertifierType.PRIVATE,
+    },
+    "ok": {
+        "name_he": "OK",
+        "name_en": "OK Kosher",
+        "type": CertifierType.PRIVATE,
+    },
+    "star_k": {
+        "name_he": "Star-K",
+        "name_en": "Star-K",
+        "type": CertifierType.PRIVATE,
+    },
+    "kcl": {
+        "name_he": "KCL - ועד הכשרות של לייקווד",
+        "name_en": "KCL (Kashrus Council of Lakewood)",
+        "type": CertifierType.PRIVATE,
+    },
+    "vaad_of_queens": {
+        "name_he": "ועד הרבנים של קווינס (VHQ)",
+        "name_en": "Vaad Harabonim of Queens (VHQ)",
+        "type": CertifierType.PRIVATE,
+    },
+    "rcbc": {
+        "name_he": "RCBC - מועצת הרבנים של ברגן קאונטי",
+        "name_en": "RCBC (Rabbinical Council of Bergen County)",
+        "type": CertifierType.PRIVATE,
+    },
+    # The four below, and tarnopol, are the hechsher labels printed on the RKOC (Rockland
+    # kashrus oversight committee) list. RKOC itself is not a hechsher, so it is a source
+    # document, never a certifier.
+    "steinmetz_mishmeres_hakashrus": {
+        "name_he": "הרב י. שטיינמץ - משמרת הכשרות",
+        "name_en": "Rav Y. Steinmetz - Mishmeres Hakashrus",
+        "type": CertifierType.PRIVATE,
+    },
+    "crc_hisachdus": {
+        "name_he": "CRC - התאחדות הרבנים",
+        "name_en": "CRC - Hisachdus Harabonim",
+        "type": CertifierType.PRIVATE,
+    },
+    "minchas_chinuch_tartikov": {
+        "name_he": "מנחת חינוך - טארטיקוב",
+        "name_en": "Minchas Chinuch / Tartikov",
+        "type": CertifierType.PRIVATE,
+    },
+    "tarnopol": {
+        "name_he": "טרנופול",
+        "name_en": "Tarnopol",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_gruber": {
+        "name_he": "הרב גרובר",
+        "name_en": "Rav Gruber",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_ungar": {
+        "name_he": "הרב אונגר",
+        "name_en": "Rav Ungar",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_cs_berger": {
+        "name_he": 'הרב ח"ש ברגר',
+        "name_en": "Rav C.S. Berger",
+        "type": CertifierType.PRIVATE,
+    },
+    "rav_teitelbaum_nirbarter": {
+        "name_he": "הרב אהרן טייטלבוים - נירבאטור",
+        "name_en": "Rav Aron Teitelbaum - Nirbarter",
+        "type": CertifierType.PRIVATE,
     },
 }
 
@@ -383,6 +475,54 @@ SOURCE_DOCUMENT_SEED: dict[str, dict[str, Any]] = {
             "checked in under data/archive/sources/ — see the module docstring note above "
             "this entry, a KNOWN GAP in the same sense as misadot_mehadrin."
         ),
+    },  # Added 2026-12-23 with the first NY/NJ rows. Certifiers' own lists, except
+    # ``rkoc_monsey_web_list`` (an oversight committee's list naming several hechsherim,
+    # so no single ``certifier_slug``, like misadot_mehadrin). Dates follow the
+    # earliest-plausible rule: the KCL PDF is the June 2025 edition by its own file name,
+    # RKOC prints its own update date, and the web lists carry none, so their label is
+    # the access date. No raw snapshots are checked in — the CSV is the source of truth.
+    "kcl_establishments_pdf": {
+        "title": "KCL — establishments list (June 2025 PDF)",
+        "kind": SourceDocumentKind.PDF,
+        "certifier_slug": "kcl",
+        "file": "KCL-Establishments-June-2025.pdf",
+        "date_label": "June 2025 (KCL establishments PDF)",
+    },
+    "rkoc_monsey_web_list": {
+        "title": "RKOC — Rockland approved establishments list",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": None,
+        "file": "rkoc_monsey_web_list.html",
+        "date_label": "Updated 2026-11-29 (RKOC list)",
+        "notes": "Oversight committee, not a hechsher: each row names its own certifier.",
+    },
+    "vaad_queens_web_list": {
+        "title": "Vaad Harabonim of Queens — web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "vaad_of_queens",
+        "file": "vaad_queens_web_list.html",
+        "date_label": "Accessed 2026-12-22",
+    },
+    "rcbc_stores_web_list": {
+        "title": "RCBC — stores web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "rcbc",
+        "file": "rcbc_stores_web_list.html",
+        "date_label": "Accessed 2026-12-22",
+    },
+    "star_k_web_list": {
+        "title": "Star-K — retail establishments web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "star_k",
+        "file": "star_k_web_list.html",
+        "date_label": "Accessed 2026-12-22",
+    },
+    "ou_web_list": {
+        "title": "OU — restaurants web directory",
+        "kind": SourceDocumentKind.WEB,
+        "certifier_slug": "ou",
+        "file": "ou_web_list.html",
+        "date_label": "Accessed 2026-12-22",
     },
 }
 
@@ -401,16 +541,15 @@ SOURCE_DATE_EARLIEST: dict[str, dt.date] = {
     "Accessed 2026-09-27": dt.date(2026, 9, 27),
     # A bare ISO date (the hand-entered ``user_input`` row) is likewise exact.
     "2026-09-25": dt.date(2026, 9, 25),
+    "June 2025 (KCL establishments PDF)": dt.date(2025, 6, 1),
+    "Updated 2026-11-29 (RKOC list)": dt.date(2026, 11, 29),
+    "Accessed 2026-12-22": dt.date(2026, 12, 22),
 }
 
 RECORD_STATE_MAP: dict[str, RecordState] = {
     "LIST_VERIFIED": RecordState.LIST_VERIFIED,
     "UNKNOWN_PENDING_VERIFICATION": RecordState.UNKNOWN_PENDING_VERIFICATION,
 }
-
-
-class SeedImportError(RuntimeError):
-    """Raised on data the pipeline refuses to guess about."""
 
 
 @dataclass
@@ -733,6 +872,7 @@ def _run_import(
     actor: str,
     prune: bool,
 ) -> None:
+    validate_header(read_header(csv_path))
     rows = list(read_rows(csv_path))
     stats.rows_read = len(rows)
 
@@ -831,15 +971,29 @@ def _import_row(
             f"{len(addresses)} branches — a place id can't belong to several branches"
         )
 
+    locale = parse_row_locale(row)
+    english = parse_row_english_fields(row)
+    if "address_en" in english and len(addresses) > 1:
+        raise SeedImportError(
+            f"address_en set on a row that splits into {len(addresses)} branches — "
+            "one English address can't belong to several branches"
+        )
+    claim = parse_row_claim(row, SOURCE_DATE_EARLIEST)
+
     for address in addresses:
-        dedupe_key = restaurant_dedupe_key(name_he, city_he, address)
+        dedupe_key = restaurant_dedupe_key(
+            name_he, city_he, address, locale.country_code, locale.state
+        )
         csv_dedupe_keys.add(dedupe_key)
         values: dict[str, Any] = {
             "name_he": name_he,
             "address_he": address,
             "city_he": city_he,
             "city_en": city_en,
-            "city_slug": slugify_city(city_en, city_he),
+            "city_slug": slugify_city(city_en, city_he, locale.country_code, locale.state),
+            "country_code": locale.country_code,
+            "state": locale.state,
+            "timezone": locale.timezone,
             "phone": normalize_phone(row.get("phone")),
             "business_type_he": normalize_text(row.get("business_type_he")),
             "diet_type": _parse_diet(row),
@@ -848,7 +1002,10 @@ def _import_row(
             "corroboration_count": corroboration,
             "branch_label": address if len(addresses) > 1 else None,
             "notes": normalize_text(row.get("notes")),
+            **english,
         }
+        if locale.postal_code is not None:
+            values["postal_code"] = locale.postal_code
 
         restaurant = restaurants.get(dedupe_key)
         if place_id is not None:
@@ -901,6 +1058,7 @@ def _import_row(
                 row,
                 needs_review or record_state is RecordState.UNKNOWN_PENDING_VERIFICATION,
                 corroboration,
+                claim,
                 certificates,
                 run_id,
                 stats,
@@ -916,6 +1074,7 @@ def _import_certificate(
     row: dict[str, str],
     provisional: bool,
     corroboration: int,
+    claim: RowClaim | None,
     certificates: dict[str, Certificate],
     run_id: Any,
     stats: SeedImportStats,
@@ -923,6 +1082,8 @@ def _import_certificate(
 ) -> None:
     import_key = f"seed:{restaurant.dedupe_key}:{certifier.slug}"
     csv_import_keys.add(import_key)
+    if claim is not None:
+        document = None
     list_date = document.source_date if document else None
     verified_at = dt.datetime.combine(list_date, dt.time.min, tzinfo=dt.UTC) if list_date else None
 
@@ -936,8 +1097,10 @@ def _import_certificate(
         "valid_from": list_date,
         "valid_until": None,  # no validity window in these sources — freshness governs
         "state": CertificateState.PENDING if provisional else CertificateState.ACTIVE,
-        "source": CertificateSource.OFFICIAL_LIST,
+        "source": CertificateSource.RESTAURANT_CLAIM if claim else CertificateSource.OFFICIAL_LIST,
         "source_document_id": document.id if document else None,
+        "source_url": claim.source_url if claim else None,
+        "source_date": claim.source_date if claim else None,
         "verified_by_label": f"pipeline:{PIPELINE}@{PIPELINE_VERSION}",
         "verified_at": verified_at,
         "corroboration_count": corroboration,

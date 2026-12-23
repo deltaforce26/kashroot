@@ -124,6 +124,12 @@ class Certificate(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     corroboration_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
 
+    #: Internal traceability for a RESTAURANT_CLAIM certificate: the page the claim was
+    #: read from and the date it was read. Never shown publicly, and never copied into
+    #: ``verified_at`` — a restaurant's own claim is not a verification.
+    source_url: Mapped[str | None] = mapped_column(Text)
+    source_date: Mapped[dt.date | None] = mapped_column(Date)
+
     #: Idempotency key for ingestion pipelines, e.g. ``seed:<restaurant>:<certifier>``.
     import_key: Mapped[str | None] = mapped_column(String(400), unique=True)
     notes: Mapped[str | None] = mapped_column(Text)

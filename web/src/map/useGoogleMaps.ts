@@ -21,6 +21,7 @@
 
 import { useEffect, useState } from "react";
 import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
+import { SERVICE_COUNTRIES } from "../config";
 
 export type MapsStatus = "absent" | "loading" | "ready" | "error";
 
@@ -103,8 +104,19 @@ function loadGeocoder(language: "he" | "en"): Promise<google.maps.Geocoder> {
   return geocoderPromise;
 }
 
+/** Whether a geocoder result lies in one of `SERVICE_COUNTRIES`. */
+function inServiceCountry(result: google.maps.GeocoderResult): boolean {
+  const countries: readonly string[] = SERVICE_COUNTRIES;
+  return result.address_components.some(
+    (component) => component.types.includes("country") && countries.includes(component.short_name),
+  );
+}
+
 /**
- * Address text -> candidate points, restricted to Israel.
+ * Address text -> candidate points in the countries Kashroot covers
+ * (`SERVICE_COUNTRIES`). The JS geocoder restricts to one country at most, so the
+ * request keeps only the `IL` region bias (a Hebrew address still prefers Israel)
+ * and results in any other country are dropped here.
  *
  * Rejects rather than returning an empty list when the lookup itself failed (no key,
  * blocked script, offline, quota): "we could not look that up" and "there is no such
@@ -126,7 +138,6 @@ export async function geocodeAddress(
     response = await geocoder.geocode({
       address: query,
       region: "IL",
-      componentRestrictions: { country: "IL" },
     });
   } catch (error) {
     // ZERO_RESULTS arrives as a rejection, and it is the one failure that means
@@ -134,13 +145,16 @@ export async function geocodeAddress(
     if (String(error).includes("ZERO_RESULTS")) return [];
     throw error;
   }
-  return response.results.slice(0, MAX_CANDIDATES).map((result) => ({
-    label: result.formatted_address,
-    point: {
-      lat: result.geometry.location.lat(),
-      lon: result.geometry.location.lng(),
-    },
-  }));
+  return response.results
+    .filter(inServiceCountry)
+    .slice(0, MAX_CANDIDATES)
+    .map((result) => ({
+      label: result.formatted_address,
+      point: {
+        lat: result.geometry.location.lat(),
+        lon: result.geometry.location.lng(),
+      },
+    }));
 }
 
 /** Address components naming an area, finest first: the first one a result has is the name. */
@@ -213,7 +227,7 @@ function loadPlaces(language: "he" | "en"): Promise<google.maps.PlacesLibrary> {
 let sessionToken: google.maps.places.AutocompleteSessionToken | null = null;
 
 /**
- * Partial address text -> completions, restricted to Israel.
+ * Partial address text -> completions, restricted to the countries Kashroot covers.
  *
  * Needs "Places API (New)" enabled on the browser key. Rejects when the lookup itself
  * failed, like `geocodeAddress`; an empty array means it worked and had nothing to
@@ -234,7 +248,7 @@ export async function suggestAddresses(
     input: query,
     language,
     region: "il",
-    includedRegionCodes: ["il"],
+    includedRegionCodes: SERVICE_COUNTRIES.map((country) => country.toLowerCase()),
     sessionToken,
   });
   return suggestions

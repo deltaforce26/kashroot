@@ -36,6 +36,15 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.ingestion.geocode_locale import (
+    ISRAEL_COUNTRY_CODE,
+    US_CITY_LOCALITY_ALIASES,
+    build_locale_query,
+    geocode_params,
+    is_israeli,
+    result_place_names,
+    result_state,
+)
 from app.ingestion.normalize import normalize_for_key, normalize_text
 from app.ingestion.places_resolve_consts import BUSINESS_PLACE_SOURCE_SEED_CSV
 from app.ingestion.places_resolve_report import extract_lat_lng
@@ -165,13 +174,17 @@ class GeocodeAbort(GeocodeError):
 class Geocoder(Protocol):
     """Anything that answers a query with a raw Google-geocoding-shaped response."""
 
-    def geocode(self, query: str) -> dict[str, Any]:  # pragma: no cover - protocol
+    def geocode(
+        self, query: str, country_code: str = ISRAEL_COUNTRY_CODE
+    ) -> dict[str, Any]:  # pragma: no cover - protocol
         ...
 
 
 class GoogleGeocoder:
-    """Google Geocoding API client. Israel-biased (``region=il``), Hebrew results
-    (``language=he``), restricted to Israel (``components=country:IL``).
+    """Google Geocoding API client. Restricted to the row's own country: for Israel
+    that is ``region=il``, Hebrew results and ``components=country:IL``, exactly as
+    before US support; any other country is asked in English (see
+    ``app.ingestion.geocode_locale.geocode_params``).
 
     Transport concerns live here — politeness delay between calls, retry with backoff
     on HTTP 429/5xx. *Semantic* statuses (ZERO_RESULTS, OVER_QUERY_LIMIT…) are returned
@@ -197,19 +210,13 @@ class GoogleGeocoder:
         self._client = httpx.Client(timeout=timeout_s, transport=transport)
         self._last_call_monotonic: float | None = None
 
-    def geocode(self, query: str) -> dict[str, Any]:
+    def geocode(self, query: str, country_code: str = ISRAEL_COUNTRY_CODE) -> dict[str, Any]:
         """Never lets an httpx exception escape: their messages embed the full request
         URL — API key included — and both the CLI and ``IngestionRun.error`` would end
         up persisting it. Everything is re-raised sanitized (status + query only).
         """
         self._throttle()
-        params = {
-            "address": query,
-            "region": "il",
-            "language": "he",
-            "components": "country:IL",
-            "key": self._api_key,
-        }
+        params = {"address": query, **geocode_params(country_code), "key": self._api_key}
         last_status: int | None = None
         for attempt in range(self._max_retries + 1):
             if attempt:
@@ -263,23 +270,21 @@ class GeocodeDecision:
     locality: str | None = None
 
 
-def build_geocode_query(address_he: str | None, city_he: str | None) -> str | None:
+def build_geocode_query(
+    address_he: str | None,
+    city_he: str | None,
+    state: str | None = None,
+    country_code: str | None = None,
+) -> str | None:
     """The provider query *and* the cache key. ``None`` when there is no street
     address — geocoding a bare business name or city centroid would be a guess.
+    Israeli rows keep the ``address, city`` form; other rows add state and country
+    (``app.ingestion.geocode_locale.build_locale_query``).
     """
     address = normalize_text(address_he)
     if not address:
         return None
-    city = normalize_text(city_he)
-    return f"{address}, {city}" if city else address
-
-
-def _result_locality(result: dict[str, Any]) -> str | None:
-    for component in result.get("address_components", []):
-        types = component.get("types", [])
-        if "locality" in types or "postal_town" in types:
-            return component.get("long_name")
-    return None
+    return build_locale_query(address, normalize_text(city_he), state, country_code)
 
 
 def classify_response(
@@ -287,13 +292,18 @@ def classify_response(
     expected_cities: Sequence[str | None],
     *,
     city_slug: str | None = None,
+    country_code: str | None = None,
+    state: str | None = None,
 ) -> GeocodeDecision:
     """Accept only a single precise candidate in the expected city; everything else is
     a needs_review reason. Pure function over (raw response × expected city names).
 
     ``city_slug`` widens the expected set with the curated spellings in
     CITY_LOCALITY_ALIASES (plene/defective variants, municipal names) — still an
-    exact-match check, never fuzzy.
+    exact-match check, never fuzzy. For a non-Israeli row (``country_code``), a NYC
+    borough named as ``sublocality_level_1`` also counts as its city, and the result's
+    state must equal ``state`` (``state_mismatch`` otherwise) — see
+    ``app.ingestion.geocode_locale``.
     """
     status = response.get("status")
     if status in ABORT_STATUSES:  # defensive: such responses are never cached
@@ -313,7 +323,11 @@ def classify_response(
     geometry = result.get("geometry", {})
     location = geometry.get("location", {})
     location_type = geometry.get("location_type")
-    locality = _result_locality(result)
+    israeli = is_israeli(country_code)
+    place_names = result_place_names(result, country_code)
+    if israeli:
+        place_names = place_names[:1]
+    locality = place_names[0] if place_names else None
     place_id = result.get("place_id")
     formatted = result.get("formatted_address")
 
@@ -340,7 +354,10 @@ def classify_response(
 
     expected = {normalize_for_key(c) for c in expected_cities if normalize_for_key(c)}
     if city_slug:
-        expected |= {normalize_for_key(a) for a in CITY_LOCALITY_ALIASES.get(city_slug, ())}
+        aliases = CITY_LOCALITY_ALIASES.get(city_slug, frozenset()) | (
+            US_CITY_LOCALITY_ALIASES.get(city_slug, frozenset())
+        )
+        expected |= {normalize_for_key(a) for a in aliases}
     if not expected:
         # We have no trusted city to check against — accepting would be a guess.
         return GeocodeDecision(
@@ -361,10 +378,21 @@ def classify_response(
             place_id=place_id,
             formatted_address=formatted,
         )
-    if normalize_for_key(locality) not in expected:
+    matched = next((n for n in place_names if normalize_for_key(n) in expected), None)
+    if matched is None:
         return GeocodeDecision(
             accept=False,
             reason="city_mismatch",
+            location_type=location_type,
+            locality=locality,
+            place_id=place_id,
+            formatted_address=formatted,
+        )
+    locality = matched
+    if not israeli and state and (result_state(result) or "").upper() != state.upper():
+        return GeocodeDecision(
+            accept=False,
+            reason="state_mismatch",
             location_type=location_type,
             locality=locality,
             place_id=place_id,
@@ -535,8 +563,9 @@ def _run_geocode(
 
     snapshots: dict[Any, dict[str, Any]] = {r.id: _snapshot(r) for r in targets}
     items: list[tuple[Restaurant, str | None]] = [
-        (r, build_geocode_query(r.address_he, r.city_he)) for r in targets
+        (r, build_geocode_query(r.address_he, r.city_he, r.state, r.country_code)) for r in targets
     ]
+    query_country = {q: r.country_code or ISRAEL_COUNTRY_CODE for r, q in items if q}
 
     # ---- Phase 1: resolve raw responses (cache first, API only if allowed). ---------
     # Cache rows are committed at the end of this phase — including on abort — so a
@@ -557,7 +586,7 @@ def _run_geocode(
                 continue
             if geocoder is None:
                 raise GeocodeError("API calls are allowed but no geocoder was provided")
-            payload = geocoder.geocode(q)
+            payload = geocoder.geocode(q, country_code=query_country[q])
             stats.api_calls += 1
             status = str(payload.get("status", ""))
             if status in ABORT_STATUSES:
@@ -611,6 +640,8 @@ def _run_geocode(
             entry.response,
             (restaurant.city_he, restaurant.city_en),
             city_slug=restaurant.city_slug,
+            country_code=restaurant.country_code,
+            state=restaurant.state,
         )
         evidence = {
             "source": SOURCE,
