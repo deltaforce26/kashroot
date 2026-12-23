@@ -10,6 +10,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from app.ingestion.geocode_locale import OTHER_LANGUAGE, is_israeli
 from app.ingestion.places_resolve_consts import (
     LANGUAGE_CODE,
     LOCATION_RESTRICTION_HALF_SIDE_M,
@@ -124,7 +125,9 @@ def _restriction_box(
     return low, high
 
 
-def build_search_text_body(query: str, origin_lat: float, origin_lon: float) -> dict[str, Any]:
+def build_search_text_body(
+    query: str, origin_lat: float, origin_lon: float, country_code: str | None = None
+) -> dict[str, Any]:
     """
     Build the Places (New) Text Search request body.
 
@@ -133,6 +136,9 @@ def build_search_text_body(query: str, origin_lat: float, origin_lon: float) -> 
         origin_lat (float): The restaurant's own geocoded latitude (the
             ``locationRestriction`` box's center).
         origin_lon (float): The restaurant's own geocoded longitude.
+        country_code (str | None): ``Restaurant.country_code``. Israel (or null)
+            keeps Hebrew / ``IL``; any other country searches in English with its own
+            region code.
 
     Return:
         dict[str, Any]: The JSON request body. ``locationRestriction`` is a hard
@@ -142,11 +148,12 @@ def build_search_text_body(query: str, origin_lat: float, origin_lon: float) -> 
             query.
     """
     low, high = _restriction_box(origin_lat, origin_lon, LOCATION_RESTRICTION_HALF_SIDE_M)
+    israeli = is_israeli(country_code)
 
     return {
         "textQuery": query,
-        "languageCode": LANGUAGE_CODE,
-        "regionCode": REGION_CODE,
+        "languageCode": LANGUAGE_CODE if israeli else OTHER_LANGUAGE,
+        "regionCode": REGION_CODE if israeli else (country_code or "").upper(),
         "locationRestriction": {"rectangle": {"low": low, "high": high}},
         "maxResultCount": MAX_RESULT_COUNT,
     }

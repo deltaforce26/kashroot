@@ -281,7 +281,7 @@ CERTIFIER_SEED: dict[str, dict[str, Any]] = {
         "name_he": 'בד"ץ בית ישראל',
         "name_en": "Badatz Beit Israel",
         "type": CertifierType.BADATZ,
-    },    # Added 2026-12-23 with the first NY/NJ rows (product owner's list). Every name below
+    },  # Added 2026-12-23 with the first NY/NJ rows (product owner's list). Every name below
     # is derived from the slug and the hechsher label the source list prints, not from a
     # name the certifier publishes in this repo, and every type is PRIVATE because the
     # Israeli CertifierType values (local rabbanut, badatz) don't describe US agencies or
@@ -475,7 +475,7 @@ SOURCE_DOCUMENT_SEED: dict[str, dict[str, Any]] = {
             "checked in under data/archive/sources/ — see the module docstring note above "
             "this entry, a KNOWN GAP in the same sense as misadot_mehadrin."
         ),
-    },    # Added 2026-12-23 with the first NY/NJ rows. Certifiers' own lists, except
+    },  # Added 2026-12-23 with the first NY/NJ rows. Certifiers' own lists, except
     # ``rkoc_monsey_web_list`` (an oversight committee's list naming several hechsherim,
     # so no single ``certifier_slug``, like misadot_mehadrin). Dates follow the
     # earliest-plausible rule: the KCL PDF is the June 2025 edition by its own file name,
