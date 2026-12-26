@@ -291,7 +291,7 @@ const he = {
       `״${name}״ — ${why}. הסטטוס ירד ל״${verdict}״ עד לעדכון ראיה חדשה.`,
     empty: {
       title: "עוד אין רשימות שמורות",
-      body: "פותחים רשימה חדשה, או שומרים מקום בלחיצה על הלב — הכול נשאר על המכשיר וזמין גם ללא קליטה.",
+      body: "פותחים רשימה חדשה, או שומרים מקום בלחיצה על הלב — הכול נשמר במכשיר וזמין גם ללא קליטה.",
     },
     listEmpty: {
       title: "הרשימה עוד ריקה",
@@ -511,6 +511,112 @@ const he = {
     retry: "טעינה מחדש של המסך",
     home: "מעבר למסך הבית",
     devDetails: "פרטים טכניים (בנייה מקומית בלבד)",
+  },
+
+  // The optional Google account (src/account/). It does one thing, sync, and the copy
+  // promises nothing else: no alerts, no shared lists. Hebrew speaks in the plural.
+  account: {
+    signIn: "התחברות",
+    openProfile: "מעבר לפרופיל שלך",
+    openProfileOf: (name: string) => `הפרופיל של ${name}`,
+    close: "סגירה",
+    cancel: "ביטול",
+    notNow: "לא עכשיו",
+    retry: "ניסיון חוזר",
+    failed: "זה לא עבר. בדקו את החיבור ונסו שוב.",
+    landingPrompt: "כבר יש לכם חשבון?",
+    signedInAs: (name: string) => `מחוברים כ־${name}`,
+    signInSheet: {
+      title: "התחברות ל־Kashroot",
+      lead: "לא חובה — הכול עובד גם בלי חשבון. החשבון נועד לסנכרון:",
+      benefits: [
+        "אותו פרופיל כשרות ואותן רשימות בכל מכשיר",
+        "החלפתם טלפון? הכול מחכה לכם בחשבון",
+        "שום דבר לא מסתנכרן לפני שתאשרו",
+      ],
+      loading: "טוענים את הכניסה של Google…",
+      signingIn: "מתחברים…",
+      unavailable: "ההתחברות לא זמינה כרגע. אפשר להמשיך להשתמש באפליקציה כרגיל.",
+      rejected: "Google לא אישרה את ההתחברות. נסו שוב.",
+      rateLimited: "יותר מדי ניסיונות. נסו שוב מאוחר יותר.",
+      network: "אין חיבור לשרת. בדקו את החיבור ונסו שוב.",
+    },
+    consent: {
+      title: "לסנכרן עם החשבון?",
+      body: "אם תאשרו, פרופיל הכשרות והרשימות השמורות שלכם יישמרו בחשבון שלכם אצלנו, ויופיעו בכל מכשיר שתתחברו בו.",
+      detail:
+        "פרופיל כשרות הוא מידע אישי, ולכן עד שתאשרו הוא נשאר רק במכשיר. אפשר לכבות את הסנכרון בכל רגע, ואז העותק שבחשבון נמחק.",
+      accept: "סנכרון",
+    },
+    conflict: {
+      title: "באיזה פרופיל להשתמש?",
+      lead: "פרופיל הכשרות במכשיר הזה שונה מזה שבחשבון. הפרופיל שתבחרו יחליף את השני, והתשובות על כל מסעדה ייקבעו לפיו.",
+      device: "במכשיר הזה",
+      account: "בחשבון",
+      count: (n: number) => (n === 1 ? "גוף כשרות אחד" : `${n} גופי כשרות`),
+      legend: "מודגש: מה שמופיע רק באחד מהם",
+      onlyHere: "רק כאן",
+      withLevel: (name: string, level: string) => `${name} · ${level}`,
+      useDevice: "להשתמש בפרופיל מהמכשיר",
+      useAccount: "להשתמש בפרופיל מהחשבון",
+      accountUnusable: "בפרופיל הזה יש גוף כשרות שכבר לא נמצא במאגר, ולכן אי אפשר להשתמש בו.",
+      later: "להחליט אחר כך",
+    },
+    foreign: {
+      title: "הנתונים כאן שייכים לחשבון אחר",
+      body: "הפרופיל והרשימות שבמכשיר הזה שייכים לחשבון אחר, ולכן לא נוסיף אותם לחשבון שלכם בלי לשאול. אם הם שלכם, אפשר להוסיף אותם. אם לא, אפשר להסיר אותם מהמכשיר ולהשתמש כאן בחשבון שלכם.",
+      warning: "בהסרה יאבד כל מה שלא נשמר בחשבון האחר.",
+      add: "הוספת הנתונים לחשבון שלי",
+      replace: "הסרה ומעבר לחשבון שלי",
+    },
+    card: {
+      label: "החשבון שלך",
+      signedOutTitle: "הפרופיל והרשימות בכל מכשיר",
+      signedOutBody: "מתחברים עם Google כדי לסנכרן. לא חובה — הכול עובד גם בלי.",
+      checking: "בודקים את החשבון…",
+      sync: "סנכרון",
+      syncOffStatus: "כבוי — הנתונים רק במכשיר הזה",
+      status: {
+        idle: "ממתין לסנכרון",
+        syncing: "מסנכרן…",
+        synced: "הכול מסונכרן",
+        pending: "יש שינויים שמחכים לסנכרון",
+        error: "הסנכרון לא הצליח. הנתונים שמורים במכשיר.",
+      },
+      tooManyLists: (count: number, max: number) =>
+        `הרשימות לא מסתנכרנות: יש לכם ${count}, ואפשר לסנכרן עד ${max}. מחקו כמה רשימות והסנכרון יימשך מעצמו. הכול שמור במכשיר.`,
+      tooManyPlaces: (list: string, count: number, max: number) =>
+        `הרשימות לא מסתנכרנות: ב״${list}״ יש ${count} מקומות, ואפשר לסנכרן עד ${max} ברשימה. הסירו ממנה כמה מקומות והסנכרון יימשך מעצמו. הכול שמור במכשיר.`,
+      conflict: "הפרופיל כאן שונה מזה שבחשבון",
+      choose: "בחירה",
+      foreign: "במכשיר הזה נתונים של חשבון אחר, ולכן אין כאן סנכרון",
+      signOut: "התנתקות",
+      delete: "מחיקת החשבון",
+    },
+    syncOff: {
+      title: "לכבות את הסנכרון?",
+      body: "העותק של הפרופיל והרשימות שבחשבון יימחק. מה ששמור במכשיר הזה יישאר.",
+      confirm: "כיבוי ומחיקת העותק",
+    },
+    signOutSheet: {
+      title: "התנתקות מהחשבון",
+      body: "מה לעשות עם הפרופיל והרשימות שבמכשיר הזה?",
+      flushing: "שולחים את השינויים האחרונים לחשבון…",
+      unsaved: "חלק מהשינויים לא הגיעו לחשבון. אם תסירו את הנתונים מהמכשיר, הם יאבדו.",
+      deviceOnly: "הסנכרון כבוי, ולכן הנתונים שמורים רק כאן. אם תסירו אותם, הם יאבדו.",
+      keep: "להתנתק ולהשאיר במכשיר",
+      remove: "להתנתק ולהסיר מהמכשיר",
+    },
+    deleteSheet: {
+      title: "למחוק את החשבון?",
+      body: "החשבון וכל מה ששמור בו יימחקו לצמיתות. הפרופיל והרשימות שבמכשיר הזה יישארו.",
+      confirm: "מחיקת החשבון",
+    },
+    nudge: {
+      label: "שמירה על הרשימות",
+      title: "נשמר במכשיר הזה",
+      body: "רוצים שהרשימות לא ילכו לאיבוד? אפשר להתחבר ולסנכרן אותן.",
+    },
   },
 
   install: {
@@ -911,7 +1017,7 @@ const en: Strings = {
       `“${name}” — ${why}. The status dropped to “${verdict}” until new evidence arrives.`,
     empty: {
       title: "No saved lists yet",
-      body: "Start a new list, or save a place with the heart — everything stays on this device and works offline.",
+      body: "Start a new list, or save a place with the heart — everything is saved on this device and works offline.",
     },
     listEmpty: {
       title: "This list is still empty",
@@ -1100,6 +1206,113 @@ const en: Strings = {
     retry: "Reload the screen",
     home: "Go to the home screen",
     devDetails: "Technical details (local builds only)",
+  },
+
+  account: {
+    signIn: "Sign in",
+    openProfile: "Go to your profile",
+    openProfileOf: (name: string) => `${name}'s profile`,
+    close: "Close",
+    cancel: "Cancel",
+    notNow: "Not now",
+    retry: "Try again",
+    failed: "That didn't go through. Check your connection and try again.",
+    landingPrompt: "Already have an account?",
+    signedInAs: (name: string) => `Signed in as ${name}`,
+    signInSheet: {
+      title: "Sign in to Kashroot",
+      lead: "It's optional — everything works without an account. An account is for sync:",
+      benefits: [
+        "The same kashrut profile and lists on every device",
+        "New phone? Everything is waiting in your account",
+        "Nothing syncs until you say so",
+      ],
+      loading: "Loading Google sign-in…",
+      signingIn: "Signing in…",
+      unavailable: "Sign-in isn't available right now. You can keep using the app as usual.",
+      rejected: "Google didn't confirm the sign-in. Try again.",
+      rateLimited: "Too many attempts. Try again later.",
+      network: "Can't reach the server. Check your connection and try again.",
+    },
+    consent: {
+      title: "Sync with your account?",
+      body: "If you agree, your kashrut profile and saved lists will be stored in your account with us, and will appear on every device you sign in on.",
+      detail:
+        "A kashrut profile is personal, so until you agree it stays on this device only. You can turn sync off at any time, and the copy in your account is deleted.",
+      accept: "Sync",
+    },
+    conflict: {
+      title: "Which profile should we use?",
+      lead: "The kashrut profile on this device differs from the one in your account. The one you choose replaces the other, and every restaurant is checked against it.",
+      device: "On this device",
+      account: "In your account",
+      count: (n: number) => (n === 1 ? "1 certifier" : `${n} certifiers`),
+      legend: "Highlighted: what appears in only one of them",
+      onlyHere: "only here",
+      withLevel: (name: string, level: string) => `${name} · ${level}`,
+      useDevice: "Use the one on this device",
+      useAccount: "Use the one in my account",
+      accountUnusable:
+        "This profile names a certifier that is no longer in our records, so it can't be used.",
+      later: "Decide later",
+    },
+    foreign: {
+      title: "This device holds another account's data",
+      body: "The profile and lists on this device belong to a different account, so we won't add them to yours without asking. If they are yours, you can add them. If not, you can remove them from the device and use your account here.",
+      warning: "Removing them loses anything that isn't stored in the other account.",
+      add: "Add this device's data to my account",
+      replace: "Remove and use my account",
+    },
+    card: {
+      label: "Your account",
+      signedOutTitle: "Your profile and lists on every device",
+      signedOutBody: "Sign in with Google to sync. It's optional — everything works without it.",
+      checking: "Checking your account…",
+      sync: "Sync",
+      syncOffStatus: "Off — your data is on this device only",
+      status: {
+        idle: "Waiting to sync",
+        syncing: "Syncing…",
+        synced: "Everything is synced",
+        pending: "Changes are waiting to sync",
+        error: "Sync didn't work. Your data is safe on this device.",
+      },
+      tooManyLists: (count: number, max: number) =>
+        `Your lists aren't syncing: you have ${count}, and up to ${max} can sync. Delete a few and sync resumes by itself. Everything is saved on this device.`,
+      tooManyPlaces: (list: string, count: number, max: number) =>
+        `Your lists aren't syncing: “${list}” has ${count} places, and up to ${max} per list can sync. Remove a few from it and sync resumes by itself. Everything is saved on this device.`,
+      conflict: "The profile here differs from the one in your account",
+      choose: "Choose",
+      foreign: "This device holds another account's data, so nothing syncs here",
+      signOut: "Sign out",
+      delete: "Delete account",
+    },
+    syncOff: {
+      title: "Turn sync off?",
+      body: "The copy of your profile and lists in your account will be deleted. What is on this device stays.",
+      confirm: "Turn off and delete the copy",
+    },
+    signOutSheet: {
+      title: "Sign out",
+      body: "What should happen to the profile and lists on this device?",
+      flushing: "Sending your latest changes to your account…",
+      unsaved:
+        "Some changes didn't reach your account. If you remove the data from this device, they will be lost.",
+      deviceOnly:
+        "Sync is off, so your data is only here. If you remove it, it will be lost.",
+      keep: "Sign out, keep it here",
+      remove: "Sign out and remove it",
+    },
+    deleteSheet: {
+      title: "Delete your account?",
+      body: "Your account and everything stored in it will be permanently deleted. The profile and lists on this device stay.",
+      confirm: "Delete account",
+    },
+    nudge: {
+      label: "Keep your lists",
+      title: "Saved on this device",
+      body: "Want to be sure you don't lose your lists? Sign in to sync them.",
+    },
   },
 
   install: {

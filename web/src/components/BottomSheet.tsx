@@ -82,8 +82,9 @@ function releaseEntry(close: { current: () => void }) {
 let lockCount = 0;
 let savedOverflow = "";
 
+// `iframe` is Google's sign-in button, which Tab must be able to reach.
 const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'iframe, button:not([disabled]), [href], input:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function sheetEntryIsCurrent(): boolean {
   const state: unknown = window.history.state;

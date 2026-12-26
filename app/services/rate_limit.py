@@ -38,6 +38,8 @@ from app.core.config import settings
 from app.services.rate_limit_consts import (
     DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_DAY,
     DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_HOUR,
+    DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_DAY,
+    DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR,
     DEFAULT_PHOTO_UPLOAD_RATE_LIMIT_PER_DAY,
     DEFAULT_PHOTO_UPLOAD_RATE_LIMIT_PER_HOUR,
     DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_DAY,
@@ -408,6 +410,24 @@ def places_photo_rate_limit_rules() -> list[RateLimitRule]:
     ]
 
 
+def google_sign_in_rate_limit_rules() -> list[RateLimitRule]:
+    """
+    Build the current rate-limit rules for Google sign-in.
+
+    Parameters:
+        None
+
+    Return:
+        list[RateLimitRule]: The per-hour and per-day rules to enforce, in that order.
+    """
+
+    return [
+        RateLimitRule(settings.google_sign_in_rate_limit_per_hour, RATE_LIMIT_WINDOW_HOUR_SECONDS),
+        RateLimitRule(settings.google_sign_in_rate_limit_per_day, RATE_LIMIT_WINDOW_DAY_SECONDS),
+    ]
+
+
+require_google_sign_in_rate_limit = rate_limiter("google_sign_in", google_sign_in_rate_limit_rules)
 require_photo_upload_rate_limit = rate_limiter("photo_upload", photo_upload_rate_limit_rules)
 require_flag_report_rate_limit = rate_limiter("flag_report", flag_report_rate_limit_rules)
 require_places_photo_rate_limit = rate_limiter("places_photo", places_photo_rate_limit_rules)
@@ -415,6 +435,8 @@ require_places_photo_rate_limit = rate_limiter("places_photo", places_photo_rate
 __all__ = [
     "DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_DAY",
     "DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_HOUR",
+    "DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_DAY",
+    "DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR",
     "DEFAULT_PHOTO_UPLOAD_RATE_LIMIT_PER_DAY",
     "DEFAULT_PHOTO_UPLOAD_RATE_LIMIT_PER_HOUR",
     "DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_DAY",
@@ -427,10 +449,12 @@ __all__ = [
     "flag_report_rate_limit_rules",
     "get_client_identifier",
     "get_rate_limit_backend",
+    "google_sign_in_rate_limit_rules",
     "photo_upload_rate_limit_rules",
     "places_photo_rate_limit_rules",
     "rate_limiter",
     "require_flag_report_rate_limit",
+    "require_google_sign_in_rate_limit",
     "require_photo_upload_rate_limit",
     "require_places_photo_rate_limit",
 ]

@@ -6,6 +6,8 @@
  */
 
 import { useNavigate } from "react-router-dom";
+import { useAccount } from "../account/AccountProvider";
+import { AccountCard } from "../components/account/AccountCard";
 import { SettingsIcon } from "../components/icons";
 import { TabBar } from "../components/TabBar";
 import { useI18n } from "../i18n/I18nProvider";
@@ -21,6 +23,7 @@ export function Profile() {
   const navigate = useNavigate();
   const { profile, certifiers, reset } = useProfile();
   const { isDark, toggle } = useTheme();
+  const { noteProfileReset } = useAccount();
 
   const chosen = sortCertifiersForDisplay(
     certifiers.filter((certifier) =>
@@ -42,6 +45,8 @@ export function Profile() {
       </header>
 
       <div className="shell__scroll" style={{ paddingTop: 14 }}>
+        <AccountCard />
+
         <section className="panel glass">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
             <span style={{ fontWeight: 700, fontSize: 14.5 }}>{t.profile.certifiers}</span>
@@ -104,6 +109,7 @@ export function Profile() {
           className="cta cta--ghost"
           style={{ marginBottom: 8 }}
           onClick={() => {
+            noteProfileReset();
             reset();
             navigate("/onboarding/preset", { replace: true });
           }}

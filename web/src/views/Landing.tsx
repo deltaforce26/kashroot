@@ -18,6 +18,9 @@
  * action do not depend on that request: a landing whose list failed to load still
  * says what the app is and still leads into onboarding.
  *
+ * A returning user on a new device lands here too, so there is a small way to sign in;
+ * once their account's profile arrives, this address is Home (`HomeRoute`).
+ *
  * No tab bar: every tab is behind the gate, and this is the screen before the app.
  * The call to action carries no `from`: onboarding's default return is `/`, which
  * is Home the moment a profile exists.
@@ -26,6 +29,7 @@
 import { useId, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import type { DirectoryCityView } from "../api/viewmodel";
+import { LandingAccount } from "../components/account/LandingAccount";
 import { DirectoryRow } from "../components/directory";
 import { ErrorState, LoadingList, OfflineBanner } from "../components/states";
 import { isNetworkError, useDirectory } from "../hooks/useApi";
@@ -125,6 +129,7 @@ export function Landing() {
           <a className="landing__browse" href={`#${CITIES_ID}`} onClick={browse}>
             {t.landing.browse}
           </a>
+          <LandingAccount />
         </header>
 
         <section id={CITIES_ID} className="landing__cities" aria-labelledby="landing-cities-title">

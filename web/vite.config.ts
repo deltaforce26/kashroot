@@ -90,6 +90,8 @@ export default defineConfig({
         // verdict is a claim about kashrut made from evidence that may have been
         // revoked since. Offline the app shows no answer rather than an old one.
         //
+        // Nor is anything under `/v1/me` or `/v1/auth`: one person's account.
+        //
         // The rules live in `src/pwa/runtimeCaching.ts` as data, unit-tested by
         // `src/test/serviceWorker.test.ts`. Add rules there, not here.
         runtimeCaching: API_RUNTIME_CACHING,
@@ -118,7 +120,12 @@ export default defineConfig({
     // that has a real browser key would otherwise silently take the map screen out
     // of its no-key fallback, and the two tests asserting that fallback would fail
     // on that machine only. A test that wants a key opts in with `vi.stubEnv`.
-    env: { VITE_API_MODE: "mock", VITE_GOOGLE_MAPS_BROWSER_KEY: "" },
+    // The Google sign-in client id is pinned empty for the same reason again.
+    env: {
+      VITE_API_MODE: "mock",
+      VITE_GOOGLE_MAPS_BROWSER_KEY: "",
+      VITE_GOOGLE_OAUTH_CLIENT_ID: "",
+    },
     // The full-app flow tests each mount the router, walk onboarding and wait on the
     // fixture server's simulated latency. Individually they take ~1s; run alongside
     // the other files on a loaded machine they can pass 5s, and a timeout here reads

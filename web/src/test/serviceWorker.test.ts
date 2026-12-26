@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  ACCOUNT_URL_PATTERN,
   API_RUNTIME_CACHING,
   API_URL_PATTERN,
   CACHING_HANDLERS,
@@ -113,6 +114,25 @@ describe("service worker runtime caching", () => {
     expect(PUBLIC_RESTAURANT_URL_PATTERN.test(photoPath)).toBe(true);
     expect(ruleFor(placesPath, "GET")?.handler).toBe("NetworkOnly");
     expect(ruleFor(photoPath, "GET")?.handler).toBe("NetworkOnly");
+  });
+
+  /**
+   * An account answer in a cache would outlive a sign-out on a shared device. Workbox
+   * tests a RegExp against the full URL, so that form is asserted next to the path.
+   */
+  it("never caches anything under /v1/me or /v1/auth, by path or by full URL", () => {
+    const paths = ["/v1/me", "/v1/me/data", "/v1/me/profile", "/v1/me/lists", "/v1/auth/google"];
+    for (const at of paths) {
+      for (const url of [at, `https://kashroot.app${at}`, `${at}?x=1`]) {
+        for (const method of ["GET", "POST", "PUT", "DELETE"] as const) {
+          expect(ruleFor(url, method)?.handler, `${method} ${url}`).toBe("NetworkOnly");
+          expect(ruleFor(url, method)?.urlPattern).toBe(ACCOUNT_URL_PATTERN);
+        }
+      }
+    }
+    for (const other of ["/v1/menus", "/v1/certifiers", "/v1/authors", "/me"]) {
+      expect(ACCOUNT_URL_PATTERN.test(other), other).toBe(false);
+    }
   });
 
   /**

@@ -1,7 +1,7 @@
 """FastAPI application entry point.
 
-Modular monolith: feature modules (search, restaurants, moderation, owner portal) each
-mount their own router here as they land. Only health checks exist today.
+Modular monolith: feature modules (public search and directory, accounts and sync,
+moderation) each mount their own router here.
 """
 
 from __future__ import annotations
@@ -13,6 +13,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import __version__
+from app.api.account import router as account_router
+from app.api.account_deps import NoStoreMiddleware
+from app.api.account_sync import router as account_sync_router
 from app.api.admin import router as admin_router
 from app.api.public import router as public_router
 from app.api.public_directory import router as public_directory_router
@@ -37,8 +40,8 @@ def health_db(session: Session = Depends(get_session)) -> dict[str, Any]:
 
 
 def create_app() -> FastAPI:
-    """Build the FastAPI application: health checks, the moderation console API and
-    the public consumer API, all mounted on one process (modular monolith).
+    """Build the FastAPI application: health checks, the moderation console API, the
+    public consumer API and the optional account API, all on one process.
 
     Deliberately mounts no CORS middleware (see NOTES.md): the React PWA (Track C)
     reaches ``/v1/*`` through a same-origin Vite dev proxy (``/api`` -> ``:8000``),
@@ -56,7 +59,10 @@ def create_app() -> FastAPI:
             "fit scores rank soft preferences only and never mix with the verdict."
         ),
     )
+    application.add_middleware(NoStoreMiddleware)
     application.include_router(router)
+    application.include_router(account_router)
+    application.include_router(account_sync_router)
     application.include_router(admin_router)
     application.include_router(public_router)
     application.include_router(public_photos_router)

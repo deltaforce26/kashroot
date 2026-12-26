@@ -1,17 +1,18 @@
 /**
- * Saved-list state. Device-local; every mutation writes straight back to
+ * Saved-list state. Every mutation writes straight back to
  * `localStorage` so a reload — or an offline launch from the home screen — sees
  * exactly what the user saved.
  *
- * Every mutation is one commit over the pure functions in `./saved`. A screen that
- * creates a list with places in it calls `addList` once rather than a create
- * followed by n saves: each call reads the `state` captured in this render, so a
- * burst of calls would each write over the last one's result.
+ * Every mutation is one commit over the pure functions in `./saved`, applied to the
+ * latest state rather than to the one captured in this render: another tab, or a sync
+ * landing between a render and a tap, must not be written over by the tap.
  */
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { createMirror } from "../storageMirror";
 import {
+  SAVED_KEY,
   addPlace,
   createList,
   isSaved,
@@ -39,24 +40,41 @@ interface SavedValue {
   /** Removes one place from one list, leaving any other list holding it alone. */
   removeFromList: (listId: string, restaurantId: string) => void;
   deleteList: (listId: string) => void;
+  /** The state right now, for code that runs outside a render (the account sync). */
+  current: () => SavedState;
+  /** Swaps in a whole state: a sync result, or an empty one. */
+  replaceAll: (next: SavedState) => void;
 }
 
 const SavedContext = createContext<SavedValue | null>(null);
 
 export function SavedProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<SavedState>(loadSaved);
+  const [store] = useState(() => createMirror(SAVED_KEY, loadSaved, persistSaved));
+  const [state, setState] = useState<SavedState>(() => store.get());
 
-  const commit = useCallback((next: SavedState) => {
-    setState(next);
-    persistSaved(next);
-  }, []);
+  const commit = useCallback(
+    (next: SavedState) => {
+      store.set(next);
+      setState(next);
+    },
+    [store],
+  );
+
+  // A save made in another tab shows up here too.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SAVED_KEY || event.key === null) setState(store.get());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [store]);
 
   const value = useMemo<SavedValue>(
     () => ({
       state,
       isSaved: (restaurantId) => isSaved(state, restaurantId),
       save: (place, listName) => {
-        let next = state;
+        let next = store.get();
         let list = next.lists.find((candidate) => candidate.name === listName);
         if (!list) {
           const [created, madeList] = createList(next, listName);
@@ -65,18 +83,20 @@ export function SavedProvider({ children }: { children: ReactNode }) {
         }
         commit(addPlace(next, list.id, place));
       },
-      addToList: (listId, place) => commit(addPlace(state, listId, place)),
-      unsave: (restaurantId) => commit(removePlace(state, restaurantId)),
+      addToList: (listId, place) => commit(addPlace(store.get(), listId, place)),
+      unsave: (restaurantId) => commit(removePlace(store.get(), restaurantId)),
       addList: (name, places = []) => {
-        const [next, list] = createList(state, name, places);
+        const [next, list] = createList(store.get(), name, places);
         commit(next);
         return list;
       },
       removeFromList: (listId, restaurantId) =>
-        commit(removePlaceFromList(state, listId, restaurantId)),
-      deleteList: (listId) => commit(removeList(state, listId)),
+        commit(removePlaceFromList(store.get(), listId, restaurantId)),
+      deleteList: (listId) => commit(removeList(store.get(), listId)),
+      current: store.get,
+      replaceAll: commit,
     }),
-    [state, commit],
+    [state, commit, store],
   );
 
   return <SavedContext.Provider value={value}>{children}</SavedContext.Provider>;

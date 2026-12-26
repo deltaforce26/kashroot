@@ -1,7 +1,8 @@
 /**
  * Single fetch wrapper for the consumer API — same shape as `admin/src/api/client.ts`,
- * minus the token handling: this surface has no auth and no accounts. The kashrut
- * profile travels in the request body instead (POC_PLAN B3).
+ * minus the token handling. Nothing here needs an account: the kashrut profile travels
+ * in the request body (POC_PLAN B3). Signing in is optional, and its session is an
+ * HttpOnly same-origin cookie the browser attaches by itself — see `src/account/`.
  *
  * All paths are same-origin `/api/...`; the Vite dev proxy forwards them to :8000.
  * No CORS is involved anywhere, deliberately.
@@ -46,7 +47,7 @@ function normalizeDetail(body: unknown, status: number): string {
 }
 
 export interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   /**
    * JSON by default. A `FormData` body is sent as multipart as-is, with no
    * Content-Type header of our own: the browser has to write the boundary into it.
@@ -58,6 +59,7 @@ export interface RequestOptions {
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, signal } = options;
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+  // Also the CSRF guard on /v1/auth and /v1/me: another site cannot set it.
   const headers: Record<string, string> = { "X-Kashroot-Client": "web" };
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
@@ -84,6 +86,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     throw new ApiError(response.status, normalizeDetail(parsed, response.status));
   }
 
+  // 204 No Content has no body to parse; those calls are typed `api<void>`.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 

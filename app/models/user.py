@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -31,6 +32,12 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         pg_enum(Language, "language"), nullable=False, server_default=Language.HE.value
     )
     is_active: Mapped[bool] = mapped_column(nullable=False, server_default="true")
+    google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
+    picture_url: Mapped[str | None] = mapped_column(Text)
+    sync_consented_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_epoch: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    profile_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    lists_revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
     profiles: Mapped[list[UserProfile]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
@@ -38,6 +45,21 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     saved_lists: Mapped[list[SavedList]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
+
+
+class UserSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A signed-in browser session. Only the SHA-256 of the cookie token is stored."""
+
+    __tablename__ = "user_session"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("app_user.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -56,6 +78,7 @@ class UserProfile(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False, server_default="default")
+    preset_id: Mapped[str | None] = mapped_column(String(20))
     is_default: Mapped[bool] = mapped_column(nullable=False, server_default="true")
 
     #: Attribute keys the user *requires*; every one must be explicitly true on a
@@ -104,6 +127,9 @@ class ProfileCertifierWhitelist(TimestampMixin, Base):
 
 class SavedList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "saved_list"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_id", name="uq_saved_list_user_id_client_id"),
+    )
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True),
@@ -112,6 +138,8 @@ class SavedList(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    client_id: Mapped[str | None] = mapped_column(String(64))
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     #: Set when the list has been shared; the share URL is the only way in.
     share_token: Mapped[str | None] = mapped_column(String(64), unique=True)
     notes: Mapped[str | None] = mapped_column(Text)
@@ -146,6 +174,9 @@ class SavedListItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     note: Mapped[str | None] = mapped_column(Text)
+    verdict_at_save: Mapped[str | None] = mapped_column(String(10))
+    certifier_label: Mapped[str | None] = mapped_column(String(300))
+    saved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
 
     saved_list: Mapped[SavedList] = relationship(back_populates="items")
     restaurant: Mapped[Restaurant] = relationship()

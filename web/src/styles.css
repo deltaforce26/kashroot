@@ -3387,7 +3387,7 @@ a {
 }
 
 /* One line, ellipsised: a geocoded address can be far longer than a city name and
-   must not push the bell out of the header. */
+   must not push the account control out of the header. */
 .header__place {
   display: block;
   font-weight: 700;
@@ -3686,4 +3686,254 @@ a {
   .launch[data-phase="exit"] {
     animation: launchExit 200ms linear both;
   }
+}
+
+/* ── Account (components/account/) ─────────────────────────────────────── */
+
+/* The header's account slot: a pill while signed out, a 42px circle otherwise. */
+.account-pill {
+  flex: none;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.avatar {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.landing__account {
+  align-self: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.landing__account button {
+  padding: 6px 4px;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.account__title {
+  margin: 0;
+}
+
+.account__text {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.account__text--sub {
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.account__benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.account__benefits li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.account__benefits svg {
+  flex: none;
+  color: var(--green);
+}
+
+/* Holds the button's height while Google's script loads, so the sheet does not jump. */
+.account__google {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 4px;
+}
+
+/* Google's frame is light; a dark page scheme would paint an opaque box behind it. */
+.account__google-button {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  color-scheme: light;
+}
+
+.account__notice {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--amber);
+}
+
+.account__notice--error {
+  color: var(--red);
+}
+
+/* Two answers of equal weight, side by side: neither is the suggested one. */
+.account__choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.account__choices .cta {
+  background: var(--glass-solid);
+}
+
+.account__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cta--danger {
+  background: transparent;
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+
+.account__version {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account__version h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.account__version .cta {
+  background: var(--glass-solid);
+}
+
+.account__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account__identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.account__who {
+  min-width: 0;
+}
+
+.account__name,
+.account__email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account__name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.account__email {
+  font-size: 12.5px;
+  color: var(--sub);
+}
+
+.account__status {
+  display: block;
+  font-size: 11.5px;
+  color: var(--sub);
+}
+
+.account__status--alert {
+  color: var(--amber);
+}
+
+/* The shared toggle's track is one colour, drawn for the dark-mode switch alone. */
+.account__toggle {
+  background: var(--step-off);
+}
+
+.account__toggle[aria-checked="true"] {
+  background: var(--green);
+}
+
+.account__link {
+  flex: none;
+  padding: 4px 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.account__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  font-size: 13px;
+}
+
+.account__actions button {
+  padding: 4px 0;
+}
+
+.account__delete {
+  color: var(--red);
+}
+
+/* The offer after a first save. Portalled, so it is fixed to the viewport and capped at
+   the shell's width; it sits under every sheet and blocks nothing. */
+.nudge {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(var(--tabbar-space) + 8px);
+  z-index: 21;
+  max-width: calc(var(--shell-max) - 32px);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--glass-line);
+  border-radius: var(--radius-card);
+  /* Opaque: it floats over restaurant names, which would show through its text. */
+  background: var(--bg-ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  color: var(--ink);
 }

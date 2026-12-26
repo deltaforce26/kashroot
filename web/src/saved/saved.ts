@@ -1,5 +1,7 @@
 /**
- * Saved lists — device-local, `localStorage` only. No API, no accounts (POC_PLAN C6).
+ * Saved lists — kept in `localStorage` (POC_PLAN C6), which stays the working copy even
+ * for a signed-in user: an account only holds a synced copy, once its owner turned sync
+ * on (`src/account/`). Saving never waits for the network.
  *
  * A saved place stores a *snapshot* of what the app said when it was saved: the
  * name, the certifier shown, and the verdict at that moment. The snapshot is never
@@ -146,9 +148,9 @@ export function removeList(state: SavedState, listId: string): SavedState {
 
 /* ── Persistence ─────────────────────────────────────────────────────────── */
 
-const KEY = "kashroot.saved.v1";
+export const SAVED_KEY = "kashroot.saved.v1";
 
-function parsePlace(raw: unknown): SavedPlace | null {
+export function parsePlace(raw: unknown): SavedPlace | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
   const id = record["restaurantId"];
@@ -203,7 +205,7 @@ export function parseSaved(raw: string | null): SavedState | null {
 
 export function loadSaved(): SavedState {
   try {
-    return parseSaved(localStorage.getItem(KEY)) ?? EMPTY_SAVED;
+    return parseSaved(localStorage.getItem(SAVED_KEY)) ?? EMPTY_SAVED;
   } catch {
     return EMPTY_SAVED;
   }
@@ -211,7 +213,7 @@ export function loadSaved(): SavedState {
 
 export function persistSaved(state: SavedState): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(SAVED_KEY, JSON.stringify(state));
   } catch {
     // Storage full or blocked — the list still works for this session.
   }

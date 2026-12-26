@@ -5,7 +5,8 @@
  *
  * Wire conventions: snake_case keys, StrEnums as their lowercase value, ids as UUID
  * strings, dates as ISO `YYYY-MM-DD`, datetimes as ISO 8601 UTC. The profile travels
- * in the request body on every call — no auth, no accounts, no sessions.
+ * in the request body on every call, signed in or not. The optional account's own shapes
+ * are in `src/account/api.ts`.
  *
  * Layer separation is structural: `kashrut` is categorical with reason codes,
  * `fit` is a number, and neither type can express the other.

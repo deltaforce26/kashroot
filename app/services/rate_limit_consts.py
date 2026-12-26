@@ -29,6 +29,12 @@ DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_DAY = 20
 DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_HOUR = 120
 DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_DAY = 1000
 
+#: Defaults for ``KASHROOT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR`` / ``_PER_DAY``. Roomy
+#: because without trusted proxy headers every visitor behind the proxy shares one
+#: bucket, where a tight limit would let one script lock everybody out of sign-in.
+DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR = 1000
+DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_DAY = 10000
+
 #: Identifies a request whose ``request.client`` is ``None`` (e.g. some test
 #: clients/ASGI transports). All such requests share one bucket rather than bypassing
 #: the limiter entirely.

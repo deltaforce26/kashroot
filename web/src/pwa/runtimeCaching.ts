@@ -41,7 +41,25 @@ export const CACHING_HANDLERS: readonly RuntimeCachingRule["handler"][] = [
 /** The profile-free facts endpoint, `GET /v1/restaurants/{id}` (app/api/public_seo.py). */
 export const PUBLIC_RESTAURANT_URL_PATTERN = /^\/(v1|api)\/restaurants\//;
 
+/**
+ * Everything tied to an account: `/v1/auth/*`, `/v1/me` and `/v1/me/*`. Matches the full
+ * URL as well as the bare path, because the full URL is what Workbox tests a RegExp on.
+ */
+export const ACCOUNT_URL_PATTERN = /^(?:https?:\/\/[^/]+)?\/(v1|api)\/(me|auth)(?:[/?#]|$)/;
+
+const ACCOUNT_METHODS = ["GET", "POST", "PUT", "DELETE"] as const;
+
 export const API_RUNTIME_CACHING: RuntimeCachingRule[] = [
+  // An account's email, kashrut profile and saved lists. A cached copy would outlive a
+  // sign-out on a shared device and could be served to whoever signs in next.
+  // Registered first so no later rule can win.
+  ...ACCOUNT_METHODS.map(
+    (method): RuntimeCachingRule => ({
+      urlPattern: ACCOUNT_URL_PATTERN,
+      handler: "NetworkOnly",
+      method,
+    }),
+  ),
   {
     // Verdict-bearing traffic. Every endpoint that returns a Layer 1 verdict is a
     // POST, and none of it is ever stored. Do not "improve" this to NetworkFirst to
@@ -65,7 +83,8 @@ export const API_RUNTIME_CACHING: RuntimeCachingRule[] = [
     // the landing page's city-grouped list of restaurant names, addresses and
     // certifier names. Neither carries a verdict or any certificate state, so a
     // short-lived copy is safe and keeps the profile screen and the front door
-    // usable offline. The one other GET, the restaurant facts, is excluded above.
+    // usable offline. The other GETs, the restaurant facts and the account, are
+    // excluded above.
     urlPattern: API_URL_PATTERN,
     handler: "NetworkFirst",
     method: "GET",

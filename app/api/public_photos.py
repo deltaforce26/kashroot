@@ -1,6 +1,6 @@
 """Public (anonymous) certificate photo uploads and restaurant flags — ``/v1/*``.
 
-No auth, no accounts (see ``app.api.public`` — same POC shortcut). Both endpoints
+Anonymous (see ``app.api.public``). Both endpoints
 here mirror an existing moderator-only capability with the same fail-safe contract:
 neither ever changes a certificate's kashrut-relevant facts. An uploaded photo lands
 PENDING_REVIEW and is only ever attached to a certificate's provenance through an

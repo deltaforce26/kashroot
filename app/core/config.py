@@ -18,6 +18,8 @@ from app.core.consts import (
 from app.services.rate_limit_consts import (
     DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_DAY,
     DEFAULT_FLAG_REPORT_RATE_LIMIT_PER_HOUR,
+    DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_DAY,
+    DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR,
     DEFAULT_PHOTO_UPLOAD_RATE_LIMIT_PER_DAY,
     DEFAULT_PHOTO_UPLOAD_RATE_LIMIT_PER_HOUR,
     DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_DAY,
@@ -80,6 +82,10 @@ class Settings(BaseSettings):
     # photo, all reads.
     places_photo_rate_limit_per_hour: int = DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_HOUR
     places_photo_rate_limit_per_day: int = DEFAULT_PLACES_PHOTO_RATE_LIMIT_PER_DAY
+
+    google_oauth_client_id: str | None = None
+    google_sign_in_rate_limit_per_hour: int = DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR
+    google_sign_in_rate_limit_per_day: int = DEFAULT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_DAY
 
     # Which MediaStorage backend serves certificate evidence photos. "auto" resolves
     # to Supabase when the credentials below are set and to S3/MinIO otherwise, so

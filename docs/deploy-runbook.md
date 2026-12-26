@@ -30,7 +30,7 @@ The Supabase project is populated and current. Confirm before deploying:
 .venv\Scripts\python.exe -m app.cli db-check
 ```
 
-Expect `alembic revision 0010_business_place_source`, `postgis 3.3.7` and
+Expect `alembic revision 0015_google_accounts`, `postgis 3.3.7` and
 `row-level security ... all protected`. An unprotected table fails the check: on
 Supabase it is readable and writable by anyone with the project URL (see
 `docs/supabase-runbook.md`).
@@ -107,6 +107,7 @@ Render prompts for every var marked `sync: false`. None of them are in git.
 | `KASHROOT_ADMIN_API_TOKENS` | `{}` — the admin console is not deployed, so nothing should authenticate |
 | `KASHROOT_GOOGLE_MAPS_API_KEY` | Server-side Geocoding key. Not the browser key |
 | `KASHROOT_GOOGLE_PLACES_API_KEY` | Server-restricted key with **Places API (New)** enabled, for the restaurant-detail photos/hours endpoint. Optional — falls back to `KASHROOT_GOOGLE_MAPS_API_KEY` when unset, so one server key with both APIs enabled covers both. Not the browser key; unset means the endpoint degrades (no photos/hours) rather than failing |
+| `KASHROOT_GOOGLE_OAUTH_CLIENT_ID` | OAuth web client ID for Google sign-in (§3a). Optional; unset turns sign-in off |
 | `KASHROOT_PUBLIC_WEB_ORIGIN` | `https://kashroot.app` — set in `render.yaml`; add it by hand if the service predates that line. Used in `/sitemap.xml` URLs (see `docs/seo-runbook.md`) |
 
 > **The database URL here differs from your local `.env`.** Local uses the *session*
@@ -159,6 +160,7 @@ A wrong host here fails as a 404 on every API call, with no CORS error to hint a
 | Key | Value |
 |---|---|
 | `VITE_API_MODE` | `live` |
+| `VITE_GOOGLE_OAUTH_CLIENT_ID` | Same value as `KASHROOT_GOOGLE_OAUTH_CLIENT_ID` (§3a). Unset hides sign-in |
 | `VITE_GOOGLE_MAPS_BROWSER_KEY` | The referrer-restricted **browser** key |
 | `VITE_GOOGLE_MAPS_MAP_ID` | A map ID from the Cloud console (optional, recommended) |
 | `VITE_SITE_ORIGIN` | The same public origin as `KASHROOT_PUBLIC_WEB_ORIGIN`; pins canonical URLs and adds the `Sitemap:` line to `robots.txt` (optional, see `docs/seo-runbook.md`) |
@@ -195,6 +197,30 @@ https://<your-project>.vercel.app/*
 
 The map degrading to its striped placeholder is the symptom. That fallback is designed
 and honest, so it is survivable live — but it should be a choice, not a surprise.
+
+---
+
+## 3a. Google sign-in (optional)
+
+1. **Migrate first.** Run `alembic upgrade head` (session pooler, §1) so
+   `0015_google_accounts` is applied *before* deploying this code. The new `app_user`
+   columns are read by the API, so the reverse order breaks it.
+2. In Google Cloud Console → **Google Auth Platform / APIs & Services**: configure the
+   consent screen, then **Credentials → Create credentials → OAuth client ID →
+   Web application**.
+3. Under **Authorized JavaScript origins** add every origin that serves the button:
+   `https://kashroot.app`, `https://<your-project>.vercel.app`, and for local work
+   `http://localhost` and `http://localhost:5173`. No redirect URI and no client
+   secret are needed.
+4. Set the client ID as `KASHROOT_GOOGLE_OAUTH_CLIENT_ID` on Render and as
+   `VITE_GOOGLE_OAUTH_CLIENT_ID` on Vercel (then redeploy the web app). The two must
+   match, or every sign-in answers 401.
+
+The session cookie is first-party because Vercel rewrites `/v1/*`; keep it that way.
+Sign-in is rate limited per client IP, by default 1000 per hour and 10000 per day. The
+limits are deliberately high: with `KASHROOT_TRUST_PROXY_HEADERS` off, all visitors
+behind the proxy share one bucket, so a tight limit would let one script lock everybody
+out. Tune `KASHROOT_GOOGLE_SIGN_IN_RATE_LIMIT_PER_HOUR` / `_PER_DAY` if needed.
 
 ---
 

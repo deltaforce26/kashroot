@@ -23,7 +23,9 @@
 
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
+import { AccountProvider } from "./account/AccountProvider";
 import { API_MODE } from "./api";
+import { AccountHost } from "./components/account/AccountHost";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useI18n } from "./i18n/I18nProvider";
 import { isProfileUsable } from "./profile/profile";
@@ -77,7 +79,7 @@ function MockRibbon() {
   return <div className="mock-ribbon">{t.mockBanner}</div>;
 }
 
-export default function App() {
+function Screens() {
   return (
     <ErrorBoundary>
       <MockRibbon />
@@ -152,6 +154,18 @@ export default function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </SaveTargetProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AccountProvider>
+        <Screens />
+        {/* The account's sheets can open over any route, so they are drawn beside them. */}
+        <AccountHost />
+      </AccountProvider>
     </ErrorBoundary>
   );
 }

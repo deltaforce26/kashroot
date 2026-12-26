@@ -1,8 +1,8 @@
 """Public (consumer-facing) API — ``/v1/*``.
 
-No auth, no accounts, no sessions: the kashrut profile travels in the request body on
-every call (POC_PLAN.md B3 — a deliberate shortcut around the still-open PRD §21.4
-user-auth decision). Every handler here only reads kashrut data. The one write is the
+These endpoints are anonymous: the kashrut profile travels in the request body on
+every call (POC_PLAN.md B3), and optional accounts (``app.api.account``) play no part
+here. Every handler here only reads kashrut data. The one write is the
 best-effort, anonymous ``search_events`` row that ``search_restaurants`` records for
 page 1 (see ``app.services.search_events``).
 

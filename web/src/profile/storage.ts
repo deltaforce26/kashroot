@@ -1,6 +1,7 @@
 /**
- * Profile persistence — `localStorage` only. No accounts, no server copy: the
- * kashrut profile is religious personal data and the POC keeps it on the device.
+ * Profile persistence in `localStorage`, which stays the working copy whether or not
+ * anyone is signed in. The kashrut profile is religious personal data: a server copy
+ * exists only for an account whose owner turned sync on (`src/account/`).
  *
  * Reads are defensive. A corrupt or foreign-shaped blob is discarded rather than
  * partially trusted: a half-parsed whitelist would silently change what the user
@@ -25,7 +26,7 @@ import { EMPTY_PROFILE, type KashrutProfile, type PresetId } from "./profile";
  */
 export const PROFILE_SCHEMA_VERSION = 2;
 
-const KEY = `kashroot.profile.v${PROFILE_SCHEMA_VERSION}`;
+export const PROFILE_KEY = `kashroot.profile.v${PROFILE_SCHEMA_VERSION}`;
 
 /** Keys written by superseded schema versions, cleared on load. */
 const LEGACY_KEYS = ["kashroot.profile.v1"];
@@ -106,7 +107,7 @@ export function parseProfile(raw: string | null): KashrutProfile | null {
 export function loadProfile(): KashrutProfile {
   try {
     for (const legacy of LEGACY_KEYS) localStorage.removeItem(legacy);
-    return parseProfile(localStorage.getItem(KEY)) ?? EMPTY_PROFILE;
+    return parseProfile(localStorage.getItem(PROFILE_KEY)) ?? EMPTY_PROFILE;
   } catch {
     return EMPTY_PROFILE;
   }
@@ -114,7 +115,7 @@ export function loadProfile(): KashrutProfile {
 
 export function saveProfile(profile: KashrutProfile): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...profile, version: PROFILE_SCHEMA_VERSION }));
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...profile, version: PROFILE_SCHEMA_VERSION }));
   } catch {
     // Storage full or blocked: the profile still works for this session.
   }
@@ -122,7 +123,7 @@ export function saveProfile(profile: KashrutProfile): void {
 
 export function clearProfile(): void {
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(PROFILE_KEY);
   } catch {
     // nothing to do
   }

@@ -69,7 +69,7 @@ PHOTO_STATUS_PENDING = "pending"
 PHOTO_STATUS_ACCEPTED = "accepted"
 
 #: Actor label stamped on every write an anonymous public-API caller makes (evidence
-#: photo uploads, flags) — there are no accounts yet (see ``app.api.deps`` docstring),
+#: photo uploads, flags) — these endpoints never read the optional account session,
 #: so this is the one actor name every such AuditLog / photo row carries.
 PUBLIC_ANONYMOUS_ACTOR = "public:anonymous"
 

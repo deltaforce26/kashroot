@@ -1,9 +1,9 @@
 """Pydantic schemas for the public (consumer-facing) API — ``/v1/*``.
 
 This is the contract the PWA (Track C, POC_PLAN.md) builds against. The kashrut
-profile travels in the request body on every call — there is no auth, no accounts, no
-sessions (a deliberate POC shortcut around the still-open PRD §21.4 user-auth
-decision; see ``POC_PLAN.md`` B3).
+profile travels in the request body on every call, so these endpoints need no account.
+Optional sign-in and sync live apart, in ``app.api.account`` and
+``app.api.account_sync``.
 
 Layer 1 (kashrut verdict) and Layer 2 (fit score) are kept in visibly separate
 response objects everywhere (CLAUDE.md, locked): :class:`KashrutVerdictOut` carries a
@@ -67,8 +67,8 @@ class WhitelistEntryRequest(BaseModel):
 
 class ProfileRequest(BaseModel):
     """The user's kashrut profile: whitelist + required attributes, plus soft
-    preferences for Layer 2 ranking. Carried in full on every request — there is no
-    server-side profile storage in the POC.
+    preferences for Layer 2 ranking. Carried in full on every request; search never
+    reads the synced copy.
     """
 
     whitelist: list[WhitelistEntryRequest] = Field(default_factory=list)

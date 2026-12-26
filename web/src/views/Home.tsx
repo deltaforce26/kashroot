@@ -21,8 +21,9 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { SearchRequest } from "../api/types";
 import { hasVerifiedMatch } from "../api/viewmodel";
+import { HeaderAccount } from "../components/account/HeaderAccount";
 import { FilterBar } from "../components/filters/FilterBar";
-import { BellIcon, PinIcon } from "../components/icons";
+import { PinIcon } from "../components/icons";
 import { LocationSheet } from "../components/LocationSheet";
 import { RestaurantGridCard } from "../components/RestaurantCard";
 import { SearchBar } from "../components/SearchBar";
@@ -124,9 +125,7 @@ export function Home() {
           </span>
           <span className="header__place">{placeLabel}</span>
         </button>
-        <span className="circle glass" aria-hidden="true">
-          <BellIcon />
-        </span>
+        <HeaderAccount />
       </header>
 
       {/* Home does not search by name itself — it answers "what is near me". The

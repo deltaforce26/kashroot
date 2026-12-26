@@ -78,6 +78,11 @@ services:
       - key: KASHROOT_GOOGLE_PLACES_API_KEY
         sync: false
 
+      # Google sign-in OAuth web client ID. Unset -> sign-in is off (503). Must match
+      # VITE_GOOGLE_OAUTH_CLIENT_ID on Vercel. Run migration 0015 before deploying.
+      - key: KASHROOT_GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+
       # The web app's public origin, used for every URL in GET /v1/sitemap.xml.
       # Not a secret. Must match VITE_SITE_ORIGIN in web/.env.production. If the
       # service already existed before this line, add it in the dashboard too —

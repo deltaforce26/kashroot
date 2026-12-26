@@ -41,6 +41,7 @@ from app.models.user import (
     SavedListItem,
     User,
     UserProfile,
+    UserSession,
 )
 
 __all__ = [
@@ -87,5 +88,6 @@ __all__ = [
     "User",
     "UserProfile",
     "UserRole",
+    "UserSession",
     "validate_attributes",
 ]
