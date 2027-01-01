@@ -8,9 +8,11 @@ send, via a fake sender override, with HTML-escaped user content) and the
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import uuid
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -35,8 +37,14 @@ from app.services.notifications import (
     ResendEmailSender,
     build_flag_report_email,
     get_email_sender,
+    log_email_configuration_status,
     notify_flag_created,
     parse_recipients,
+)
+from app.services.notifications_consts import (
+    ENV_VAR_REPORT_EMAIL_FROM,
+    ENV_VAR_REPORT_EMAIL_TO,
+    ENV_VAR_RESEND_API_KEY,
 )
 from app.services.rate_limit import InMemoryRateLimitBackend, get_rate_limit_backend
 from app.storage import InMemoryMediaStorage
@@ -337,3 +345,115 @@ def test_resend_sender_raises_on_error_response() -> None:
     sender = ResendEmailSender(api_key="k", from_address="f@example.com", client=fake_client)
     with pytest.raises(RuntimeError):
         sender.send(to=["a@example.com"], subject="s", html_body="h", text_body="t")
+
+
+# ------------------------------------------------------------- startup logging
+
+
+def test_log_email_configuration_status_configured_logs_one_warning(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(settings, "resend_api_key", "re_super_secret_key")
+    monkeypatch.setattr(settings, "report_email_from", "reports@kashroot.example")
+    monkeypatch.setattr(settings, "report_email_to", "mod1@example.com, mod2@example.com")
+
+    with caplog.at_level(logging.WARNING, logger="app"):
+        log_email_configuration_status()
+
+    records = [r for r in caplog.records if r.name == "app.services.notifications"]
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    message = records[0].getMessage()
+    assert "reports@kashroot.example" in message
+    assert "2" in message
+    assert "re_super_secret_key" not in message
+
+
+def test_log_email_configuration_status_missing_vars_names_each_one(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(settings, "resend_api_key", None)
+    monkeypatch.setattr(settings, "report_email_from", "reports@kashroot.example")
+    monkeypatch.setattr(settings, "report_email_to", "")
+
+    with caplog.at_level(logging.WARNING, logger="app"):
+        log_email_configuration_status()
+
+    records = [r for r in caplog.records if r.name == "app.services.notifications"]
+    assert len(records) == 1
+    assert records[0].levelno == logging.WARNING
+    message = records[0].getMessage()
+    assert ENV_VAR_RESEND_API_KEY in message
+    assert ENV_VAR_REPORT_EMAIL_TO in message
+    assert ENV_VAR_REPORT_EMAIL_FROM not in message
+
+
+def test_send_failure_logs_resend_status_and_truncated_body(caplog) -> None:
+    request = httpx.Request("POST", "https://api.resend.com/emails")
+    response = httpx.Response(
+        403,
+        text='{"message": "domain not verified"}',
+        request=request,
+    )
+    fake_client = MagicMock()
+    fake_client.post.return_value = response
+
+    sender = ResendEmailSender(
+        api_key="re_super_secret_key",
+        from_address="reports@kashroot.example",
+        client=fake_client,
+    )
+
+    with caplog.at_level(logging.WARNING, logger="app"):
+        notify_flag_created(
+            sender,
+            to=["mod@example.com"],
+            restaurant_id=uuid.uuid4(),
+            restaurant_name="Test",
+            flag_id=uuid.uuid4(),
+            flag_type="other",
+            message=None,
+            certificate_id=None,
+            certifier_name=None,
+            created_at=dt.datetime.now(dt.UTC),
+            admin_base_url=None,
+        )
+
+    records = [r for r in caplog.records if r.name == "app.services.notifications"]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert "403" in message
+    assert "domain not verified" in message
+    assert "re_super_secret_key" not in message
+
+
+def test_api_key_never_appears_in_any_log_record(monkeypatch, caplog) -> None:
+    secret_key = "re_never_leak_this_key"
+    monkeypatch.setattr(settings, "resend_api_key", secret_key)
+    monkeypatch.setattr(settings, "report_email_from", "reports@kashroot.example")
+    monkeypatch.setattr(settings, "report_email_to", "mod1@example.com")
+
+    request = httpx.Request("POST", "https://api.resend.com/emails")
+    response = httpx.Response(403, text="domain not verified", request=request)
+    fake_client = MagicMock()
+    fake_client.post.return_value = response
+    sender = ResendEmailSender(
+        api_key=secret_key,
+        from_address="reports@kashroot.example",
+        client=fake_client,
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        log_email_configuration_status()
+        notify_flag_created(
+            sender,
+            to=["mod1@example.com"],
+            restaurant_id=uuid.uuid4(),
+            restaurant_name="Test",
+            flag_id=uuid.uuid4(),
+            flag_type="other",
+            message=None,
+            certificate_id=None,
+            certifier_name=None,
+            created_at=dt.datetime.now(dt.UTC),
+            admin_base_url=None,
+        )
+
+    for record in caplog.records:
+        assert secret_key not in record.getMessage()

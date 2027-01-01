@@ -147,14 +147,17 @@ class Settings(BaseSettings):
     admin_api_tokens: dict[str, str] | str = {}
 
     # Resend (https://resend.com) email notifications for public community reports
-    # (POST /v1/restaurants/{id}/flags). Unset key or recipients -> silent no-op, so
-    # dev/tests work with no email credentials at all (app.services.notifications).
+    # (POST /v1/restaurants/{id}/flags) and successful public certificate-photo
+    # uploads (POST /v1/restaurants/{id}/certificate-photo). Unset key or recipients
+    # -> silent no-op, so dev/tests work with no email credentials at all
+    # (app.services.notifications).
     resend_api_key: str | None = None
     report_email_from: str | None = None
     # Comma-separated recipient list, e.g. "alice@example.com,bob@example.com".
     report_email_to: str | None = None
     # Optional base URL of the admin console, for a link to its flag queue (/flags)
-    # in the notification email, e.g. "https://admin.kashroot.example".
+    # or photo queue (/photos) in the notification email, e.g.
+    # "https://admin.kashroot.example".
     admin_base_url: str | None = None
 
     # Origin of the public web app (the Vite SPA on Vercel), for absolute URLs in

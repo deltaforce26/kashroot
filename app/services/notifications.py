@@ -1,10 +1,13 @@
-"""Instant email notification for public community reports.
+"""Instant email notifications for public community activity.
 
-``POST /v1/restaurants/{id}/flags`` (``app.api.public_photos.create_public_flag``)
-sends one transactional email through Resend (https://resend.com) after the flag is
-committed, via ``BackgroundTasks`` — a send failure or slow network call must never
-fail or delay the report response (PRD §13 fail-safe: the report itself already
-succeeded once the flag row exists).
+Two ``app.api.public_photos`` endpoints each send one transactional email through
+Resend (https://resend.com) after their row is committed, via ``BackgroundTasks`` —
+a send failure or slow network call must never fail or delay the response (PRD §13
+fail-safe: the request itself already succeeded once its row exists):
+``POST /v1/restaurants/{id}/flags`` (``create_public_flag``) and
+``POST /v1/restaurants/{id}/certificate-photo`` (``upload_public_certificate_photo``,
+success only — a rate-limited, rejected or failed upload sends nothing). Admin/
+moderator uploads (``app.api.admin.photos``) send no email.
 
 Sender abstraction: :class:`EmailSender` is the interface the router depends on
 (:func:`get_email_sender`, overridable in tests); :class:`ResendEmailSender` is the
@@ -12,7 +15,8 @@ real implementation and :class:`NullSender` is the silent no-op used whenever Re
 is not configured, so dev/tests run unconfigured with no code branching in the
 router. The unconfigured-vs-configured choice is made once, at sender construction
 (:func:`_default_email_sender` is process-lifetime cached), and logged once there —
-never per request.
+never per request. Application startup also logs the configuration state once
+(:func:`log_email_configuration_status`), without secret values.
 """
 
 from __future__ import annotations
@@ -30,15 +34,24 @@ import httpx
 from app.core.config import Settings, settings
 from app.services.notifications_consts import (
     ADMIN_FLAGS_QUEUE_PATH,
+    APP_LOGGER_NAME,
     DEFAULT_RESEND_TIMEOUT_SECONDS,
     EMAIL_NO_CERTIFICATE_PLACEHOLDER,
     EMAIL_NO_MESSAGE_PLACEHOLDER,
     EMAIL_SUBJECT_TEMPLATE,
     EMAIL_UNKNOWN_CERTIFIER_PLACEHOLDER,
+    ENV_VAR_REPORT_EMAIL_FROM,
+    ENV_VAR_REPORT_EMAIL_TO,
+    ENV_VAR_RESEND_API_KEY,
+    LOG_EMAIL_CONFIGURED_AT_STARTUP,
+    LOG_EMAIL_NOT_CONFIGURED_AT_STARTUP,
     LOG_EMAIL_SEND_FAILED,
+    LOG_EMAIL_SEND_FAILED_WITH_RESEND_DETAIL,
     LOG_EMAIL_SEND_SKIPPED_NO_RECIPIENTS,
     LOG_EMAIL_SENDER_UNCONFIGURED,
+    LOG_LABEL_FLAG_REPORT,
     RESEND_API_URL,
+    RESEND_ERROR_BODY_TRUNCATE_LENGTH,
 )
 
 logger = logging.getLogger(__name__)
@@ -183,6 +196,77 @@ def _resend_is_configured(config: Settings) -> bool:
     )
 
 
+def _missing_email_env_vars(config: Settings) -> list[str]:
+    """
+    List which of the three required Resend env vars are missing or empty.
+
+    Parameters:
+        config (Settings): The settings to read.
+
+    Return:
+        list[str]: The env var names (``KASHROOT_RESEND_API_KEY``,
+            ``KASHROOT_REPORT_EMAIL_FROM``, ``KASHROOT_REPORT_EMAIL_TO``) that are
+            missing or empty, in that fixed order; empty when all are present.
+    """
+    missing: list[str] = []
+
+    if not config.resend_api_key:
+        missing.append(ENV_VAR_RESEND_API_KEY)
+
+    if not config.report_email_from:
+        missing.append(ENV_VAR_REPORT_EMAIL_FROM)
+
+    if not parse_recipients(config.report_email_to):
+        missing.append(ENV_VAR_REPORT_EMAIL_TO)
+
+    return missing
+
+
+def ensure_app_logger_visible() -> None:
+    """
+    Attach a ``StreamHandler`` to the ``app`` logger, once, so WARNING+ records from
+    every ``app.*`` module reach the process's stderr under uvicorn on Render.
+
+    Idempotent and safe to call repeatedly (tests build the FastAPI app many times):
+    it is a no-op once the ``app`` logger already has a handler, so output is never
+    duplicated. Does not disable propagation, so ``caplog``/``pytest`` handlers on
+    the root logger keep seeing the same records.
+
+    Return:
+        None
+    """
+    app_logger = logging.getLogger(APP_LOGGER_NAME)
+
+    if app_logger.handlers:
+        return
+
+    app_logger.addHandler(logging.StreamHandler())
+    app_logger.setLevel(logging.WARNING)
+
+
+def log_email_configuration_status() -> None:
+    """
+    Log, once at application startup, whether notification email is configured —
+    at WARNING, since Render's default uvicorn output does not show INFO. Never
+    logs the Resend API key itself.
+
+    Meant to be called from ``app.main``'s startup/lifespan hook.
+
+    Return:
+        None
+    """
+    ensure_app_logger_visible()
+    missing = _missing_email_env_vars(settings)
+
+    if missing:
+        logger.warning(LOG_EMAIL_NOT_CONFIGURED_AT_STARTUP, ", ".join(missing))
+
+        return
+
+    recipient_count = len(parse_recipients(settings.report_email_to))
+    logger.warning(LOG_EMAIL_CONFIGURED_AT_STARTUP, settings.report_email_from, recipient_count)
+
+
 @lru_cache
 def _default_email_sender() -> EmailSender:
     """
@@ -205,7 +289,7 @@ def _default_email_sender() -> EmailSender:
 
 
 def get_email_sender() -> EmailSender:
-    """FastAPI dependency for the report-notification email sender. Tests override
+    """FastAPI dependency for the notification email sender. Tests override
     this with a fake (``app.dependency_overrides[get_email_sender]``) to assert on
     calls with no network access.
 
@@ -213,6 +297,29 @@ def get_email_sender() -> EmailSender:
         EmailSender: The process-lifetime default sender.
     """
     return _default_email_sender()
+
+
+def admin_console_link(
+    admin_base_url: str | None, queue_path: str, query_param: str, entity_id: uuid.UUID
+) -> str | None:
+    """
+    Build a link to one moderation-console queue for one entity, when a base URL is
+    configured.
+
+    Parameters:
+        admin_base_url (str | None): ``KASHROOT_ADMIN_BASE_URL``, or None.
+        queue_path (str): The queue's path, e.g. ``ADMIN_FLAGS_QUEUE_PATH``.
+        query_param (str): The query-string key identifying the entity, e.g.
+            ``"flag_id"``.
+        entity_id (uuid.UUID): The entity to deep-link to.
+
+    Return:
+        str | None: The link, or None when no base URL is configured.
+    """
+    if not admin_base_url:
+        return None
+
+    return f"{admin_base_url.rstrip('/')}{queue_path}?{query_param}={entity_id}"
 
 
 def _admin_flags_link(admin_base_url: str | None, flag_id: uuid.UUID) -> str | None:
@@ -227,10 +334,7 @@ def _admin_flags_link(admin_base_url: str | None, flag_id: uuid.UUID) -> str | N
     Return:
         str | None: The link, or None when no base URL is configured.
     """
-    if not admin_base_url:
-        return None
-
-    return f"{admin_base_url.rstrip('/')}{ADMIN_FLAGS_QUEUE_PATH}?flag_id={flag_id}"
+    return admin_console_link(admin_base_url, ADMIN_FLAGS_QUEUE_PATH, "flag_id", flag_id)
 
 
 def build_flag_report_email(
@@ -319,6 +423,59 @@ def build_flag_report_email(
     return subject, html_body, text_body
 
 
+def deliver_notification_email(
+    sender: EmailSender,
+    *,
+    label: str,
+    entity_id: uuid.UUID,
+    to: Sequence[str],
+    subject: str,
+    html_body: str,
+    text_body: str,
+) -> None:
+    """
+    Send one already-rendered notification email, swallowing every error.
+
+    Shared by every notification kind (flag reports, certificate-photo uploads):
+    each one is a ``BackgroundTasks`` callback that runs strictly after its own row
+    is committed, so this never raises — a Resend outage or a network timeout can
+    never turn an already-successful request into a failed one (PRD §13 fail-safe).
+
+    Parameters:
+        sender (EmailSender): The sender to use (from ``get_email_sender``).
+        label (str): A short, human-readable notification kind for the log line
+            (e.g. ``LOG_LABEL_FLAG_REPORT``, ``LOG_LABEL_CERTIFICATE_PHOTO``).
+        entity_id (uuid.UUID): The flag, photo, etc. this email is about, logged for
+            correlation.
+        to (Sequence[str]): Recipient addresses (``KASHROOT_REPORT_EMAIL_TO``,
+            already parsed).
+        subject (str): The email subject line.
+        html_body (str): The HTML body part.
+        text_body (str): The plain-text body part.
+
+    Return:
+        None
+    """
+    if not to:
+        logger.debug(LOG_EMAIL_SEND_SKIPPED_NO_RECIPIENTS, label, entity_id)
+
+        return
+
+    try:
+        sender.send(to=to, subject=subject, html_body=html_body, text_body=text_body)
+    except httpx.HTTPStatusError as exc:
+        body = exc.response.text[:RESEND_ERROR_BODY_TRUNCATE_LENGTH]
+        logger.error(
+            LOG_EMAIL_SEND_FAILED_WITH_RESEND_DETAIL,
+            label,
+            entity_id,
+            exc.response.status_code,
+            body,
+        )
+    except Exception:
+        logger.exception(LOG_EMAIL_SEND_FAILED, label, entity_id)
+
+
 def notify_flag_created(
     sender: EmailSender,
     *,
@@ -358,11 +515,6 @@ def notify_flag_created(
     Return:
         None
     """
-    if not to:
-        logger.debug(LOG_EMAIL_SEND_SKIPPED_NO_RECIPIENTS, flag_id)
-
-        return
-
     subject, html_body, text_body = build_flag_report_email(
         restaurant_id=restaurant_id,
         restaurant_name=restaurant_name,
@@ -374,7 +526,12 @@ def notify_flag_created(
         created_at=created_at,
         admin_base_url=admin_base_url,
     )
-    try:
-        sender.send(to=to, subject=subject, html_body=html_body, text_body=text_body)
-    except Exception:
-        logger.exception(LOG_EMAIL_SEND_FAILED, flag_id)
+    deliver_notification_email(
+        sender,
+        label=LOG_LABEL_FLAG_REPORT,
+        entity_id=flag_id,
+        to=to,
+        subject=subject,
+        html_body=html_body,
+        text_body=text_body,
+    )
