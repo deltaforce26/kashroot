@@ -541,6 +541,8 @@ SOURCE_DATE_EARLIEST: dict[str, dt.date] = {
     "Accessed 2026-09-27": dt.date(2026, 9, 27),
     # A bare ISO date (the hand-entered ``user_input`` row) is likewise exact.
     "2026-09-25": dt.date(2026, 9, 25),
+    # The printed date of a certificate the product owner supplied (``user_input`` row).
+    "2026-12-16": dt.date(2026, 12, 16),
     "June 2025 (KCL establishments PDF)": dt.date(2025, 6, 1),
     "Updated 2026-11-29 (RKOC list)": dt.date(2026, 11, 29),
     "Accessed 2026-12-22": dt.date(2026, 12, 22),
